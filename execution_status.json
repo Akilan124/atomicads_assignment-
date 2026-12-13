@@ -5,7 +5,7 @@
   "started": "2026-12-13",
   "finished": "2026-12-14",
   "current_phase": "complete",
-  "commit": "277185e",
+  "commit": "4b7b3fa",
   "pushed": false,
   "phases": [
     {"phase": "task1", "status": "PASS", "note": "completed earlier; outputs baseline preserved at temp\\opencode\\t1_baseline; regression: byte-identical after Task 2/3"},

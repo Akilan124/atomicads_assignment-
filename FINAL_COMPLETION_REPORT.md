@@ -2,8 +2,9 @@
 
 **Assignment:** AtomicAds AI/ML Internship - Contextual Targeting Feedback Loop
 **Repository:** `C:\Users\AKILAN\projects\atomicads\task1_relevance_reviewed\task1_relevance`
-**Branch:** `main` · commit `277185e` (local; **not pushed** - `git push origin main`
-publishes it)
+**Branch:** `main` · commits `277185e` (Tasks 2-4, the integration and the outputs) and
+`4b7b3fa` (the final report and the closed execution log), both **local and not pushed** -
+`git push origin main` publishes them
 **Run date:** 2026-12-13 / 2026-12-14
 **Environment:** Python 3.11.9 · pyyaml 6.0.3 · requests 2.34.2 · beautifulsoup4 4.15.0 ·
 lxml 6.1.1 · sentence-transformers 6.3.0 · torch 2.12.1 · numpy 2.1.1 · pytest 8.3.2 ·
