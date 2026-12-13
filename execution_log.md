@@ -230,9 +230,9 @@ is, per the instruction to preserve Phases A-E.
 
 ### Commit
 `277185e feat: add target-list audit, miss mining and final report`
-(36 files, +7,871 / -164) and `4b7b3fa docs: add final report and close the execution log`.
-Committed locally; **not pushed** - `git push origin main` publishes it, and the assignment
-forbids sharing the files outside the assignment.
+(36 files, +7,871 / -164) and `4b7b3fa docs: add final report and close the execution log`,
+plus one documentation fix. Committed locally; **not pushed** - `git push origin main`
+publishes it, and the assignment forbids sharing the files outside the assignment.
 
 ---
 
