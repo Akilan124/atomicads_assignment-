@@ -113,6 +113,24 @@ class TargetMatcher:
         """Match multiple URLs."""
         return [self.match(url) for url in urls]
 
+    def all_matching_targets(self, url: str) -> List[str]:
+        """
+        Every target-list entry that matches this URL as a prefix, shortest first.
+
+        Used by Task 2 to see which entries would keep matching a URL if another
+        one were removed. This method is additive: `match()` is untouched and
+        still returns only the single longest match.
+
+        With the targets "example.com" and "example.com/buy":
+            all_matching_targets("example.com/buy/home") -> ["example.com", "example.com/buy"]
+
+        The slash boundary is respected: "example.com/tech" does not match
+        "example.com/technology", and "news.example.com/x" is not matched by
+        "example.com".
+        """
+        prefixes = self._generate_prefixes(self._normalize(url))
+        return [self.target_map[p] for p in prefixes if p in self.normalized_targets]
+
 
 def load_targets_and_match(target_list_path: str, urls: List[str], lowercase_path: bool = False) -> List[MatchResult]:
     """Convenience function."""

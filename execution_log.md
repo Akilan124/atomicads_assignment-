@@ -1,0 +1,166 @@
+# Execution log — AtomicAds assignment (Task 2 Phase F → Task 3 → Task 4 → integration)
+
+Repo: `C:\Users\AKILAN\projects\atomicads\task1_relevance_reviewed\task1_relevance`
+Branch: `main` · HEAD at start: `ba87569` (Task 1 pushed; Task 2 A–E uncommitted)
+
+All numbers below are measured in this run. No accuracy claims: there are no labels.
+
+---
+
+## 2026-12-13 — Autonomous run started
+
+### Context read
+- Assignment PDF: `C:\Users\AKILAN\Downloads\AI_ML_Internship_Assignment_ (1).pdf` (7 pages, read with `pypdf`).
+  Required deliverables: `scored_matches.csv`, `scored_misses.csv`, `recommendations.csv`
+  (`target,action,level,score,url_count,sampled_count,reason`, actions `add`/`remove`, levels
+  `site|section|page`), a ≤2-page write-up, README + requirements.
+  Tasks 1–4 required; crawl rules: robots.txt, ≤1 req/s/domain, descriptive UA, cache every response.
+  Scale for cost: ~100M bid requests, 20% matched, 80% missed.
+- Repo state at start (Task 1 complete, Task 2 Phases A–E complete):
+  `M config/campaign.yaml`, `M main.py`, `M matcher.py`, new: `task2_match_audit.py`,
+  `task2_rules.py`, `task2_outputs.py`, `tests/test_task2_{match_audit,rules,integration}.py`.
+- Task 1 baseline outputs copied to
+  `C:\Users\AKILAN\AppData\Local\Temp\opencode\t1_baseline` before any further run.
+
+### Environment
+- Python 3.11.9 · pyyaml 6.0.3 · requests 2.34.2 · beautifulsoup4 4.15.0 · lxml 6.1.1 ·
+  sentence-transformers 6.3.0 · torch 2.12.1 · numpy 2.1.1 · pytest 8.3.2 · pytest-cov 7.1.0
+- `pypdf 7.3.1` installed (only to read the assignment PDF; not a pipeline dependency).
+
+### Data (provided sample)
+- `data/target_list.csv` 50 entries · `data/match_log.csv` 61 URLs · `data/miss_log.csv` 60 URLs.
+- Miss-log score bands (from `outputs/scored_misses.csv`): relevant 6 · review 11 · below-40 43.
+
+---
+
+## Phase F — final Task 2 validation (real data)
+
+### Pipeline run into `outputs/`
+`python main.py --data-dir data --output-dir outputs --cache-dir cache`
+- Task 1: data check PASS (0 match URLs without a target, 0 miss URLs with a target);
+  output validation PASS; recommendation validation PASS.
+- Task 2: 50 targets evaluated → KEEP 3 · NARROW 0 · REMOVE 5 · REVIEW 42;
+  5 recommendation rows · 42 review rows; task 2 validation PASS.
+
+### File-level validation
+`scripts/validate_submission.py` (written in this phase): 42 checks at the Task 1 + Task 2 level,
+all PASS. It re-reads the inputs and the outputs and checks that they agree:
+every input URL exactly once in `scored_matches.csv` / `scored_misses.csv`, scores in 0..100,
+valid `scored_from`, non-empty reasons, `matched_target` re-derived with the matcher, one
+audit row per target, remove rows equal to the REMOVE decisions and equal to the covered
+metrics, review queue = the REVIEW targets, and the report naming every single-URL removal.
+
+### Negative controls (copies of the real outputs; the real files were never touched)
+| Corrupted copy | Task 2 result | First error |
+|---|---|---|
+| none (unmodified copy) | ran, valid | — |
+| duplicate `scored_matches.csv` row | refused | duplicate url 'realtor.com/advice/buy/...' |
+| missing `scored_matches.csv` row | refused | match-log url has no scored row |
+| extra `scored_matches.csv` row | refused | scored url is not in the match log |
+| score 180 | refused | score out of range |
+| unknown `matched_target` | refused | not in target_list.csv |
+| invalid `scored_from` | refused | invalid scored_from |
+| duplicate `audit.jsonl` record | refused | duplicate audit record |
+| missing `audit.jsonl` record | refused | no audit record for ... |
+| unknown `crawl_status` | refused | unknown crawl_status |
+| `audit.jsonl` absent | ran, valid | report says the uncertain share is understated |
+
+### Test suite and Task 1 regression
+- Full suite: **274 passed** (140 Task 1 + 134 Task 2) in 37.84 s.
+- Fresh run vs the baseline saved before the run:
+  `scored_matches.csv`, `scored_misses.csv`, `recommendations.csv`, `recommendation_report.md`,
+  `review_sample.csv`, `data_profile.md`, `crawl_report.json` **byte-identical**;
+  `evaluation_report.json` identical apart from `runtimes_seconds`; `run_report.json` identical
+  apart from `timings_seconds`; `audit.jsonl` identical apart from its timestamp line.
+- Phase F gate: **PASS**.
+
+---
+
+## Task 3 — mine the misses
+
+### What was built
+- `task3_rules.py` — grouping (host / first path segment), the evidence thresholds, the
+  candidate builder, the review queue. Pure functions, no file access.
+- `task3_match_mining.py` — loader + validation of `miss_log.csv`, `scored_misses.csv`,
+  `audit.jsonl`, `target_list.csv`; orchestration.
+- `task3_outputs.py` — `task3_candidate_audit.csv`, `task3_recommendations.csv`,
+  `task3_review_queue.csv`, `task3_report.md` + schema validation.
+- `config/campaign.yaml` — new `task3:` block (site/section thresholds). The score bands are
+  NOT repeated there: they come from the `scoring:` block, so one place changes a band.
+- `main.py` — `step10_miss_mining`, `run_task3_only`, `--task3-only`.
+- Tests: `tests/test_task3_rules.py` (32) + `tests/test_task3_integration.py` (34).
+
+### Real-data run
+`python main.py --task3-only --data-dir data --output-dir outputs`
+- 60 miss-log URLs · 2,762 sampled requests · 60 audit records used · 61 audit records ignored
+  (they are match-log URLs) · runtime 0.02 s.
+- Bands: relevant 6 · review 11 · below the review band 43 · could not be measured 11.
+- Statuses: **ADD 6 · REVIEW 12 · REJECT 42 · COVERED 0**. Every miss-log URL is accounted for
+  exactly once in `task3_candidate_audit.csv`.
+- Entries to add: 6, all at level `page` — no site and no section qualified, because every
+  relevant miss page sits on a domain or in a section with a single observed page, and one page
+  is never enough to promote a whole domain.
+  | target | level | score | urls | sampled |
+  |---|---|---|---|---|
+  | homefinancecorner.net/mortgages/down-payment | page | 82 | 1 | 70 |
+  | starterhomejournal.com/new-construction/what-to-check | page | 78 | 1 | 73 |
+  | backyardlivingguide.net/patio/outdoor-living | page | 74 | 1 | 47 |
+  | homesandyards.net/landscaping/front-yard-design | page | 74 | 1 | 31 |
+  | suburbguide.org/relocation/school-districts | page | 74 | 1 | 27 |
+  | newbuilddiary.net/floor-plans/three-bedroom-layout | page | 71 | 1 | 76 |
+- Review queue: 12 URLs (11 in the review band + 1 unmeasurable below the band).
+- Task 3 output validation: PASS.
+
+### Bugs found and fixed during this phase
+1. `candidate_reason()` used the name `swallowed` for a parameter called `swallows`
+   → `NameError` on every site/section candidate. Fixed; covered by a test.
+2. The ranking test expected the wrong order (traffic is the tie-breaker, not the first key).
+   Test corrected — the code was right.
+
+---
+
+## Final integration
+
+### What was built
+- `final_integration.py` — builds the final `recommendations.csv` from the Task 2 and Task 3
+  outputs, validates it, preserves Task 1's own file, writes the final file.
+- `main.py` — `step11_finalize`, `--finalize-only`, `--all`.
+- Tests: `tests/test_final_integration.py` (24).
+
+### Design decisions
+- The final file is written **outside** `run_pipeline`, so Task 1's own recommendation engine
+  and its smoke test stay untouched. `python main.py --all` runs the whole chain.
+- Task 1's own `recommendations.csv` (uppercase `ADD`/`EXPAND`/`REMOVE`/`REVIEW`, 48 rows) is
+  preserved byte for byte as `outputs/task1_recommendations.csv` before the final file is
+  written.
+- The rows are validated **before** any file is touched: a broken run destroys nothing.
+- A file that is already in the final format is not preserved again, so a second
+  `--finalize-only` run cannot overwrite the preserved Task 1 file with the final file.
+- Every row of both source files is carried over unfiltered, so a malformed action reaches the
+  validation instead of disappearing from the file.
+
+### Real-data run
+`python main.py --finalize-only --data-dir data --output-dir outputs`
+- 11 rows: 5 `remove` (Task 2 REMOVE) + 6 `add` (Task 3 ADD). Exact header, no duplicate target.
+- `outputs/task1_recommendations.csv` is byte-identical to the baseline
+  `recommendations.csv` (17,575 bytes).
+
+### Bugs found and fixed during this phase
+1. `final_integration.py` read `row["target"]` from `task3_candidate_audit.csv`, whose column is
+   `recommended_target` → `KeyError`. Fixed.
+2. `build_final_rows()` filtered the source rows by action, so a row with a wrong action was
+   silently dropped instead of failing validation. Fixed: everything is carried over and the
+   validator decides.
+3. A failing run deleted `recommendations.csv` (Task 1's file) before it had been preserved.
+   Fixed: validate first, preserve second, write third; a failed run now leaves every file
+   exactly as it was.
+
+---
+
+## Test suite after Task 3 + integration
+**364 passed** (140 Task 1 + 134 Task 2 + 32 Task 3 rules + 34 Task 3 integration +
+24 final integration) in 41.01 s.
+
+`scripts/validate_submission.py` now covers Task 1, Task 2, Task 3 and the final file:
+**77 checks, all PASS**.
+

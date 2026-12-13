@@ -11,6 +11,7 @@ from __future__ import annotations
 import csv
 import json
 import random
+import sys
 import time
 from collections import Counter
 from contextlib import contextmanager
@@ -31,6 +32,9 @@ from recommendation_data import load_recommendation_inputs
 from recommendations import RecommendationEngine
 from recommendation_outputs import (write_recommendations_csv, validate_recommendations,
                                     write_recommendation_report)
+from task2_match_audit import run_task2
+from task3_match_mining import run_task3
+from final_integration import run_final_integration
 
 TIMINGS: Dict[str, float] = {}
 
@@ -306,6 +310,164 @@ def step8_recommendations(data_dir: str, output_dir: str, config: dict,
     return {"recommendations": recommendations, "recommendation_validation": validation}
 
 
+# ---------------------------------------------------------------------------------------------
+# Step 9 - Task 2: match audit
+# ---------------------------------------------------------------------------------------------
+def step9_match_audit(data_dir: str, output_dir: str, config: dict) -> Dict:
+    """Step 9: Task 2 match audit.
+
+    Reads only what Task 1 wrote (`scored_matches.csv` and `audit.jsonl`).
+    It never scores a URL, never loads the embedding model, never crawls and
+    never re-matches a URL.
+
+    Writes the four Task 2 files and checks their schemas. When the check
+    fails, no recommendations file is left behind.
+    """
+    print("=== Step 9: Task 2 Match Audit ===")
+    result = run_task2(data_dir, output_dir, config)
+
+    if not result["ran"]:
+        print("  task 2 input validation: FAIL")
+        for e in result["validation"]["errors"][:10]:
+            print(f"    ERROR: {e}")
+        return result
+
+    counts = result["decision_counts"]
+    print(f"  targets evaluated: {result['targets_evaluated']}")
+    for decision in ("KEEP", "NARROW", "REMOVE", "REVIEW"):
+        print(f"    {decision}: {counts.get(decision, 0)}")
+    print(f"  recommendations: {result['recommendation_count']} | "
+          f"review queue: {result['review_count']}")
+    print(f"  task 2 validation: {'PASS' if result['validation']['valid'] else 'FAIL'}")
+    for e in result["validation"]["errors"][:10]:
+        print(f"    ERROR: {e}")
+    return result
+
+
+def run_task2_only(data_dir: str = "data", output_dir: str = "outputs",
+                   config_path: str = DEFAULT_CONFIG_PATH) -> Dict:
+    """Run Task 2 alone, on the Task 1 outputs that are already on disk.
+
+    The existing Task 1 outputs are validated first: Task 2 never runs on files
+    Task 1 did not write correctly. No scoring, no crawling, no model.
+    """
+    print(f"Task 2 only | data: {data_dir} | output: {output_dir}")
+    config = load_config(config_path)
+
+    # 1. the Task 1 outputs must exist and must be valid
+    scored_matches = Path(output_dir) / "scored_matches.csv"
+    scored_misses = Path(output_dir) / "scored_misses.csv"
+    missing = [path for path in (scored_matches, scored_misses) if not path.exists()]
+    if missing:
+        for path in missing:
+            print(f"  ERROR: Task 1 output not found: {path}")
+        raise SystemExit(1)
+
+    task1_validation = validate_outputs(str(scored_matches), str(scored_misses),
+                                        f"{data_dir}/match_log.csv", f"{data_dir}/miss_log.csv")
+    print(f"  task 1 validation: {'PASS' if task1_validation['valid'] else 'FAIL'}")
+    for e in task1_validation["errors"][:10]:
+        print(f"    ERROR: {e}")
+    if not task1_validation["valid"]:
+        raise SystemExit(1)
+
+    # 2. run Task 2 on the validated outputs
+    result = step9_match_audit(data_dir, output_dir, config)
+    if not result["validation"]["valid"]:
+        raise SystemExit(1)
+    return result
+
+
+# ---------------------------------------------------------------------------------------------
+# Step 10 - Task 3: mine the misses
+# ---------------------------------------------------------------------------------------------
+def step10_miss_mining(data_dir: str, output_dir: str, config: dict) -> Dict:
+    """Step 10: Task 3 - mine the miss log for relevant inventory we are missing.
+
+    Reads only what Task 1 wrote (`scored_misses.csv` and `audit.jsonl`).
+    It never scores a URL, never loads the embedding model, never crawls and
+    never re-matches a URL.
+
+    Writes the Task 3 files and checks their schemas.
+    """
+    print("=== Step 10: Task 3 - Mine the Misses ===")
+    result = run_task3(data_dir, output_dir, config)
+
+    if not result["ran"]:
+        print("  task 3 input validation: FAIL")
+        for e in result["validation"]["errors"][:10]:
+            print(f"    ERROR: {e}")
+        return result
+
+    counts = result["status_counts"]
+    print(f"  miss-log URLs: {result['candidate_count']}")
+    for status in ("ADD", "REVIEW", "REJECT", "COVERED"):
+        print(f"    {status}: {counts.get(status, 0)}")
+    print(f"  entries to add: {result['recommendation_count']} | "
+          f"review queue: {result['review_count']}")
+    print(f"  task 3 validation: {'PASS' if result['validation']['valid'] else 'FAIL'}")
+    for e in result["validation"]["errors"][:10]:
+        print(f"    ERROR: {e}")
+    return result
+
+
+# ---------------------------------------------------------------------------------------------
+# Step 11 - final recommendations file
+# ---------------------------------------------------------------------------------------------
+def step11_finalize(data_dir: str, output_dir: str, config: dict) -> Dict:
+    """Step 11: write the final `recommendations.csv`.
+
+    Task 2 contributes the REMOVE rows, Task 3 contributes the ADD rows.
+    Task 1's own recommendation file is preserved byte for byte as
+    `task1_recommendations.csv` first.
+    """
+    print("=== Step 11: Final Recommendations ===")
+    result = run_final_integration(data_dir, output_dir, config)
+
+    if not result["ran"]:
+        print("  final integration: FAIL")
+        for e in result["validation"]["errors"][:10]:
+            print(f"    ERROR: {e}")
+        return result
+
+    counts = result.get("counts", {})
+    print(f"  recommendations written: {len(result['rows'])}")
+    for action in ("remove", "add"):
+        print(f"    {action}: {counts.get(action, 0)}")
+    print(f"  final validation: {'PASS' if result['validation']['valid'] else 'FAIL'}")
+    for e in result["validation"]["errors"][:10]:
+        print(f"    ERROR: {e}")
+    return result
+
+
+def run_task3_only(data_dir: str = "data", output_dir: str = "outputs",
+                   config_path: str = DEFAULT_CONFIG_PATH) -> Dict:
+    """Run Task 3 alone, on the Task 1 outputs that are already on disk."""
+    print(f"Task 3 only | data: {data_dir} | output: {output_dir}")
+    config = load_config(config_path)
+
+    scored_matches = Path(output_dir) / "scored_matches.csv"
+    scored_misses = Path(output_dir) / "scored_misses.csv"
+    missing = [path for path in (scored_matches, scored_misses) if not path.exists()]
+    if missing:
+        for path in missing:
+            print(f"  ERROR: Task 1 output not found: {path}")
+        raise SystemExit(1)
+
+    task1_validation = validate_outputs(str(scored_matches), str(scored_misses),
+                                        f"{data_dir}/match_log.csv", f"{data_dir}/miss_log.csv")
+    print(f"  task 1 validation: {'PASS' if task1_validation['valid'] else 'FAIL'}")
+    for e in task1_validation["errors"][:10]:
+        print(f"    ERROR: {e}")
+    if not task1_validation["valid"]:
+        raise SystemExit(1)
+
+    result = step10_miss_mining(data_dir, output_dir, config)
+    if not result["validation"]["valid"]:
+        raise SystemExit(1)
+    return result
+
+
 def run_pipeline(data_dir: str = "data", output_dir: str = "outputs",
                  config_path: str = DEFAULT_CONFIG_PATH, cache_dir: str = "cache"):
     print(f"Task 1 pipeline | data: {data_dir} | output: {output_dir}")
@@ -338,6 +500,26 @@ def run_pipeline(data_dir: str = "data", output_dir: str = "outputs",
     with stage("step8_recommendations"):
         results.update(step8_recommendations(data_dir, output_dir, config, matcher))
 
+    # Task 2 runs only after Task 1's own validation passed. It reads Task 1's
+    # output files and writes four new files; no Task 1 file is touched.
+    if results["validation"]["valid"]:
+        results["task2"] = step9_match_audit(data_dir, output_dir, config)
+    else:
+        print("Task 1 validation failed: Task 2 does not start.")
+        results["task2"] = {
+            "ran": False,
+            "validation": {"valid": False, "errors": ["Task 1 validation failed"],
+                           "warnings": []},
+            "input_validation": {"valid": False, "errors": ["Task 1 validation failed"],
+                                 "warnings": []},
+            "decision_counts": {},
+            "targets_evaluated": 0,
+            "recommendation_count": 0,
+            "review_count": 0,
+            "audit_rows": 0,
+            "files": [],
+        }
+
     # Measured facts only: runtimes, matcher data check, crawl counts, validation result
     recommendation_counts = Counter(r.action for r in results["recommendations"])
     run_report = {"timings_seconds": TIMINGS, "matcher_data_check": matcher_check,
@@ -350,7 +532,8 @@ def run_pipeline(data_dir: str = "data", output_dir: str = "outputs",
     return results
 
 
-if __name__ == "__main__":
+def main(argv=None) -> int:
+    """The command line entry point. Returns the exit code."""
     import argparse
     ap = argparse.ArgumentParser(description="Task 1 Relevance Scoring Pipeline")
     ap.add_argument("--data-dir", default="data", help="Directory with the three input CSVs")
@@ -358,10 +541,38 @@ if __name__ == "__main__":
     ap.add_argument("--config", default=DEFAULT_CONFIG_PATH, help="Config file")
     ap.add_argument("--cache-dir", default="cache", help="Cache directory")
     ap.add_argument("--profile-only", action="store_true", help="Run Step 0 (data profile) and stop")
-    args = ap.parse_args()
+    ap.add_argument("--task2-only", action="store_true",
+                    help="Run Task 2 only: reuse the existing Task 1 outputs (no scoring, no crawling)")
+    ap.add_argument("--task3-only", action="store_true",
+                    help="Run Task 3 only: mine the existing miss log (no scoring, no crawling)")
+    ap.add_argument("--finalize-only", action="store_true",
+                    help="Write the final recommendations.csv from the Task 2 and Task 3 outputs")
+    ap.add_argument("--all", action="store_true",
+                    help="Run everything: Task 1, Task 2, Task 3 and the final recommendations file")
+    args = ap.parse_args(argv)
 
-    if args.profile_only:
+    if args.all:
+        config = load_config(args.config)
+        results = run_pipeline(args.data_dir, args.output_dir, args.config, args.cache_dir)
+        results["task3"] = step10_miss_mining(args.data_dir, args.output_dir, config)
+        results["final"] = step11_finalize(args.data_dir, args.output_dir, config)
+        print(f"Done. Timings (s): {TIMINGS}")
+    elif args.task2_only:
+        run_task2_only(args.data_dir, args.output_dir, args.config)
+    elif args.task3_only:
+        run_task3_only(args.data_dir, args.output_dir, args.config)
+    elif args.finalize_only:
+        config = load_config(args.config)
+        result = step11_finalize(args.data_dir, args.output_dir, config)
+        if not result["validation"]["valid"]:
+            raise SystemExit(1)
+    elif args.profile_only:
         m, x = load_logs(f"{args.data_dir}/match_log.csv", f"{args.data_dir}/miss_log.csv")
         step0_profile_data(m, x, load_target_list(f"{args.data_dir}/target_list.csv"), args.output_dir)
     else:
         run_pipeline(args.data_dir, args.output_dir, args.config, args.cache_dir)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,5 +1,9 @@
-# Task 1 Relevance Scoring - Requirements
+# AtomicAds contextual targeting - Requirements
 # Minimum versions. Before submitting, pin exact versions with `pip freeze` for reproducibility
+#
+# Installed and tested with: Python 3.11.9, pyyaml 6.0.3, requests 2.34.2,
+# beautifulsoup4 4.15.0, lxml 6.1.1, sentence-transformers 6.3.0, torch 2.12.1,
+# numpy 2.1.1, pytest 8.3.2, pytest-cov 7.1.0
 
 # Core
 pyyaml>=6.0
@@ -18,3 +22,7 @@ pytest-cov>=4.1.0
 
 # Optional: for faster embeddings
 # onnxruntime>=1.16.0
+
+# Note: Tasks 2, 3 and the final integration add no new dependency - they read
+# the files Task 1 wrote. `pypdf` was used once to read the assignment PDF and
+# is not needed to reproduce the outputs.

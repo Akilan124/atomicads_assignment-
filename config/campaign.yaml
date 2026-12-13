@@ -384,3 +384,62 @@ recommendations:
   # Output limits
   max_rows: 120
   top_n_in_report: 15
+
+# ============================================================
+# TASK 2 - MATCH AUDIT
+# Every threshold the match-audit engine uses.
+# Change a number here to change the engine - no code edit needed.
+# These are placeholders: they are scaled to the size of the
+# supplied logs (at most 3 URLs per target), not validated
+# against labels - no labelled data exists.
+# ============================================================
+task2:
+  # Score bands (fall back to the scoring block above when not set here)
+  relevant_score_min: 70
+  review_score_min: 40
+
+  # Minimum evidence before a target is judged at all
+  min_urls: 1
+  min_sampled_count: 50
+
+  # REMOVE - the entry brings mostly irrelevant traffic
+  remove:
+    min_irrelevant_traffic_share: 0.70
+    max_relevant_traffic_share: 0.20
+    max_uncertain_traffic_share: 0.30
+
+  # KEEP - the entry brings mostly relevant traffic
+  keep:
+    min_relevant_traffic_share: 0.70
+
+  # Supported child section - a section a target may be narrowed down to
+  child_section:
+    min_urls: 2
+    min_sampled_count: 50
+    min_relevant_traffic_share: 0.70
+    max_uncertain_traffic_share: 0.30
+    min_parent_relevant_traffic_retained: 0.80
+
+# ============================================================
+# TASK 3 - MINE THE MISSES
+# Every threshold the miss-mining engine uses.
+# The score bands are NOT repeated here: they come from the
+# `scoring:` block above (relevant_min / review_min), so
+# there is only one place where a band can be changed.
+# These are placeholders: scaled to the size of the supplied
+# logs, not validated against labels.
+# ============================================================
+task3:
+  # A whole site is only added when its pages are mostly relevant.
+  site:
+    min_relevant_urls: 2               # relevant pages needed on the domain
+    min_relevant_sampled_count: 50     # sampled requests of relevant traffic needed
+    min_relevant_traffic_share: 0.70   # traffic share that must be relevant
+    max_uncertain_traffic_share: 0.30  # more unmeasurable traffic than this -> review
+
+  # A section is only added on the same evidence.
+  section:
+    min_relevant_urls: 2
+    min_relevant_sampled_count: 50
+    min_relevant_traffic_share: 0.70
+    max_uncertain_traffic_share: 0.30
