@@ -3,7 +3,10 @@
   "repo": "C:\\Users\\AKILAN\\projects\\atomicads\\task1_relevance_reviewed\\task1_relevance",
   "mode": "autonomous (no approval gates)",
   "started": "2026-12-13",
-  "current_phase": "task4",
+  "finished": "2026-12-14",
+  "current_phase": "complete",
+  "commit": "277185e",
+  "pushed": false,
   "phases": [
     {"phase": "task1", "status": "PASS", "note": "completed earlier; outputs baseline preserved at temp\\opencode\\t1_baseline; regression: byte-identical after Task 2/3"},
     {"phase": "task2_phase_a", "status": "PASS", "note": "baseline 140 tests; audit assumptions confirmed"},
@@ -14,9 +17,9 @@
     {"phase": "task2_phase_f", "status": "PASS", "note": "42 file checks PASS; 11 negative controls all refused; 274 tests; Task 1 byte-identical"},
     {"phase": "task3", "status": "PASS", "note": "60 miss URLs -> ADD 6, REVIEW 12, REJECT 42; 6 page-level adds; 66 new tests"},
     {"phase": "final_integration", "status": "PASS", "note": "recommendations.csv = 5 remove (Task 2) + 6 add (Task 3); Task 1 file preserved as task1_recommendations.csv"},
-    {"phase": "task4", "status": "IN_PROGRESS", "note": "production_loop.md: schedule, thresholds, human review, safeguards, measurement, cost/latency at scale"},
-    {"phase": "documentation", "status": "PENDING", "note": "README, write-up, FINAL_COMPLETION_REPORT"},
-    {"phase": "final_testing", "status": "PENDING", "note": "full suite + functional + regression checks"}
+    {"phase": "task4", "status": "PASS", "note": "production_loop.md: schedule, thresholds, human review, safeguards, measurement, cost/latency at scale; measured and estimated numbers labelled"},
+    {"phase": "documentation", "status": "PASS", "note": "README, requirements.txt, writeup.md (1220 words), FINAL_COMPLETION_REPORT.md"},
+    {"phase": "final_testing", "status": "PASS", "note": "364 tests PASS; 77 submission checks PASS; all CLI paths verified; reproducibility and Task 1 regression verified"}
   ],
   "gates_passed": [
     "task2 phase A-E gates",
@@ -24,17 +27,21 @@
     "task3: 66 new tests PASS, output validation PASS, every miss-log URL accounted for",
     "final integration: 24 tests PASS, exact schema, no duplicate target",
     "full suite after Task 3 + integration: 364 passed",
-    "scripts/validate_submission.py: 77 checks PASS"
+    "scripts/validate_submission.py: 77 checks PASS",
+    "reproducibility: two --all runs -> 15 of 19 files byte-identical, the other 4 differ only in timestamp/runtime lines",
+    "task1 regression: 7 output files byte-identical to the pre-Task-2 baseline"
   ],
-  "pending_work": [
-    "task4 production_loop.md",
-    "README update + 2-page write-up + FINAL_COMPLETION_REPORT.md",
-    "final automated testing (full suite, --all, --task2-only, --task3-only, --finalize-only, regression)"
+  "pending_work": [],
+  "not_done": [
+    {"item": "push to origin/main", "why": "the assignment forbids sharing the files outside the assignment; the owner publishes with: git push origin main"},
+    {"item": "stretch task - an agent that decides what to crawl", "why": "optional"},
+    {"item": "cache TTL and failure back-off in the crawler", "why": "would change Task 1's crawler, which had to stay untouched; marked as not implemented in production_loop.md"},
+    {"item": "thresholds fitted to labels", "why": "no labels exist; the review decisions are the first label set"}
   ],
   "blockers": [],
   "notes": [
     "Task 1 code is not modified. Task 2 A-E code preserved.",
     "outputs/recommendations.csv is the integrated deliverable; Task 1's own file is preserved verbatim as outputs/task1_recommendations.csv.",
-    "Task 1 baseline outputs saved outside the repo for regression comparison."
+    "No accuracy is claimed: the assignment provides no labels."
   ]
 }

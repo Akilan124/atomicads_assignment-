@@ -11,7 +11,7 @@ Generated from the files Task 1 wrote. Every number below comes from this run.
 - audit records used: 61
 - audit records ignored (not match-log URLs): 60
 - audit trail found: yes
-- task 2 runtime: 0.03 s
+- task 2 runtime: 0.06 s
 
 ## Decisions
 

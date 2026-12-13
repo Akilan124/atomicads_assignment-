@@ -1,12 +1,12 @@
 {
   "timings_seconds": {
-    "step0_profile": 0.01,
+    "step0_profile": 0.0,
     "step1_parse": 0.01,
     "step2_match": 0.0,
-    "step3_score": 3.64,
+    "step3_score": 3.0,
     "step6_crawl": 0.09,
     "domain_variant_comparison": 0.26,
-    "step7_outputs": 0.3,
+    "step7_outputs": 0.29,
     "step8_recommendations": 0.02
   },
   "matcher_data_check": {

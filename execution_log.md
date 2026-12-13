@@ -164,3 +164,89 @@ metrics, review queue = the REVIEW targets, and the report naming every single-U
 `scripts/validate_submission.py` now covers Task 1, Task 2, Task 3 and the final file:
 **77 checks, all PASS**.
 
+---
+
+## Task 4 — the production loop
+
+`production_loop.md` written (the deliverable for Task 4). It covers the six
+required areas — schedule, thresholds, human review, safeguards, measurement,
+cost and latency — and separates the offline analysis from the online bidding
+path (the score never runs in the bid request; the ad server keeps doing one
+prefix lookup against a published list).
+
+Measured numbers used in it (measured in this run, on this machine):
+
+| Quantity | Value | How |
+|---|---|---|
+| prefix lookups | 190,000/s on one core | 12,200 lookups in 0.064 s |
+| URL-first scoring | 58.8 URLs/s per core | 60 URLs in 1.020 s, warm model |
+| crawl candidates | 40 of 121 URLs (33.1%) | `crawl_report.json` |
+| scored CSV row | 153 bytes | 9,199 bytes / 60 rows |
+| audit record | 809 bytes | 97,904 bytes / 121 records |
+| distinct URLs / hosts / requests in the sample | 121 / 104 / 6,274 | the three input CSVs |
+| requests per URL | 51.9 | 6,274 / 121 |
+
+Everything else in the document is labelled an estimate and the arithmetic is
+shown. Two production guards are marked **not implemented** (a cache TTL and a
+failure back-off) because implementing them would mean changing Task 1's
+crawler, which had to stay untouched. The review workload is estimated at ~2
+hours a week (54 review items at ~2 minutes).
+
+---
+
+## Documentation
+
+| File | Content |
+|---|---|
+| `README.md` | rewritten: what the project does, the commands, every output file, the config blocks, the method, the honesty rules, the known limitations |
+| `requirements.txt` | unchanged dependency set (Tasks 2/3/4 add no dependency); the tested versions and a note on `pypdf` |
+| `writeup.md` | the 2-page write-up: method, crawl rule and counts, sanity checks, Task 2 and 3 findings, the loop, cost at scale, what failed, what another week would buy. 1,220 words + 2 tables |
+| `FINAL_COMPLETION_REPORT.md` | the final report, with the PASS / PARTIAL / BLOCKED / NOT DONE vocabulary |
+| `execution_log.md` / `execution_status.json` | this run, phase by phase |
+
+---
+
+## Final testing
+
+| Check | Result |
+|---|---|
+| Full test suite | **364 passed**, 0 failed, 41 s |
+| `scripts/validate_submission.py` | **77 checks, all PASS** |
+| `python main.py --all` (real data) | Task 1 PASS, Task 2 PASS, Task 3 PASS, final PASS; 11 final rows; 23 s wall clock |
+| `python main.py --task2-only` | PASS; changed only `task2_report.md` (runtime line); every Task 1 file untouched |
+| `python main.py --task3-only` | PASS; no file changed |
+| `python main.py --finalize-only` | PASS; no file changed |
+| Two independent `--all` runs | 15 of 19 files byte-identical; `audit.jsonl` differs only in its timestamp line (121 records identical), `evaluation_report.json` / `run_report.json` only in their runtime fields, `task2_report.md` only in its runtime line |
+| Task 1 regression vs the pre-Task-2 baseline | `scored_matches.csv`, `scored_misses.csv`, `recommendation_report.md`, `review_sample.csv`, `data_profile.md`, `crawl_report.json` byte-identical; `task1_recommendations.csv` byte-identical to the baseline `recommendations.csv`; the two JSON reports identical apart from runtime fields |
+| Hard-coded local paths | none in any code file (only in the run records, where the path is the subject) |
+| New dependencies | none |
+| Input CSVs | unmodified |
+
+### One change made in the final phase
+`task3_report.md` contained a runtime line, so two identical runs produced
+different reports. The line was removed; the report is now byte-reproducible.
+The Task 2 report still has its runtime line — Task 2's code was left as it
+is, per the instruction to preserve Phases A-E.
+
+### Commit
+`277185e feat: add target-list audit, miss mining and final report`
+(36 files, +7,871 / -164). Committed locally; **not pushed** - `git push origin main`
+publishes it, and the assignment forbids sharing the files outside the assignment.
+
+---
+
+## Final status
+
+| Phase | Status |
+|---|---|
+| Task 1 | PASS |
+| Task 2 Phase F | PASS |
+| Task 3 | PASS |
+| Task 4 | PASS |
+| Final integration | PASS |
+| Documentation | PASS |
+| Final testing | PASS |
+| Stretch task (the agent) | NOT DONE (optional) |
+| Push to origin | NOT DONE (left to the owner) |
+
+
