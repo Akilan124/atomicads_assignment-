@@ -1,0 +1,20 @@
+# Task 1 Relevance Scoring - Requirements
+# Minimum versions. Before submitting, pin exact versions with `pip freeze` for reproducibility
+
+# Core
+pyyaml>=6.0
+requests>=2.31.0
+beautifulsoup4>=4.12.0
+lxml>=4.9.0
+
+# Embeddings
+sentence-transformers>=2.2.0
+torch>=2.0.0
+numpy>=1.24.0
+
+# Testing
+pytest>=7.4.0
+pytest-cov>=4.1.0
+
+# Optional: for faster embeddings
+# onnxruntime>=1.16.0

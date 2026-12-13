@@ -1,0 +1,864 @@
+{
+  "distributions": {
+    "match": {
+      "histogram": {
+        "0-9": 8,
+        "10-19": 3,
+        "20-29": 6,
+        "30-39": 4,
+        "40-49": 9,
+        "50-59": 2,
+        "60-69": 17,
+        "70-79": 7,
+        "80-89": 5
+      },
+      "bands": {
+        "review": 28,
+        "not_relevant": 21,
+        "relevant": 12
+      },
+      "stats": {
+        "count": 61,
+        "mean": 46.16393442622951,
+        "median": 51.0,
+        "std": 25.20940517169047,
+        "min": 0.0,
+        "max": 84.0,
+        "p25": 27.0,
+        "p75": 62.0
+      }
+    },
+    "miss": {
+      "histogram": {
+        "0-9": 38,
+        "10-19": 1,
+        "20-29": 3,
+        "30-39": 1,
+        "40-49": 3,
+        "50-59": 5,
+        "60-69": 3,
+        "70-79": 5,
+        "80-89": 1
+      },
+      "bands": {
+        "review": 11,
+        "relevant": 6,
+        "not_relevant": 43
+      },
+      "stats": {
+        "count": 60,
+        "mean": 19.816666666666666,
+        "median": 0.0,
+        "std": 28.005649231697678,
+        "min": 0.0,
+        "max": 82.0,
+        "p25": 0.0,
+        "p75": 46.0
+      }
+    },
+    "bands_used": {
+      "relevant_min": 70,
+      "review_min": 40
+    }
+  },
+  "url_vs_content": {
+    "crawled_count": 1,
+    "url_mean": 53.0,
+    "content_mean": 29.0,
+    "mean_diff": -24.0,
+    "correlation": null,
+    "gap_threshold": 30,
+    "large_gaps": [],
+    "gap_stats": {
+      "count": 1,
+      "mean": 24.0,
+      "median": 24.0,
+      "std": 0.0,
+      "min": 24.0,
+      "max": 24.0,
+      "p25": 24.0,
+      "p75": 24.0
+    }
+  },
+  "lexicon_vs_embedding": {
+    "disagreement_count": 40,
+    "total": 121,
+    "thresholds": {
+      "high": 70,
+      "low": 40
+    },
+    "examples": [
+      {
+        "url": "realtor.com/advice/buy/first-time-homebuyer-guide",
+        "lexical": 0,
+        "semantic": 100,
+        "margin": 0.34061452746391296
+      },
+      {
+        "url": "homes.com/blog/first-time-homebuyer-mistakes",
+        "lexical": 0,
+        "semantic": 100,
+        "margin": 0.26731008291244507
+      },
+      {
+        "url": "builderonline.com/design/kitchen-layout-trends",
+        "lexical": 0,
+        "semantic": 100,
+        "margin": 0.2842240035533905
+      },
+      {
+        "url": "realtytimes.com/consumeradvice/buyersadvice/item/first-home",
+        "lexical": 0,
+        "semantic": 71,
+        "margin": 0.17836052179336548
+      },
+      {
+        "url": "theclose.com/real-estate/first-time-buyer",
+        "lexical": 15,
+        "semantic": 93,
+        "margin": 0.23353374004364014
+      },
+      {
+        "url": "homeguides.sfgate.com/choosing-kitchen-countertops",
+        "lexical": 0,
+        "semantic": 71,
+        "margin": 0.1787247359752655
+      },
+      {
+        "url": "homestratosphere.com/small-kitchen-remodel-ideas",
+        "lexical": 35,
+        "semantic": 100,
+        "margin": 0.372933566570282
+      },
+      {
+        "url": "houseplans.com/blog/choosing-a-house-plan",
+        "lexical": 0,
+        "semantic": 100,
+        "margin": 0.2679596245288849
+      },
+      {
+        "url": "familyhandyman.com/project/basement-remodel-cost",
+        "lexical": 0,
+        "semantic": 82,
+        "margin": 0.20511233806610107
+      },
+      {
+        "url": "thisoldhouse.com/home-finances/reviews/mortgage-basics",
+        "lexical": 0,
+        "semantic": 100,
+        "margin": 0.2606133818626404
+      },
+      {
+        "url": "thespruce.com/home/landscaping/front-yard-ideas",
+        "lexical": 35,
+        "semantic": 100,
+        "margin": 0.4361497461795807
+      },
+      {
+        "url": "houzz.com/magazine/modern-kitchen-design-stsetivw-vs~123",
+        "lexical": 0,
+        "semantic": 100,
+        "margin": 0.25646698474884033
+      },
+      {
+        "url": "apartmenttherapy.com/home-design/kitchen-storage-ideas",
+        "lexical": 35,
+        "semantic": 100,
+        "margin": 0.2686348557472229
+      },
+      {
+        "url": "nerdwallet.com/mortgages/mortgage-preapproval",
+        "lexical": 0,
+        "semantic": 100,
+        "margin": 0.26848143339157104
+      },
+      {
+        "url": "lendingtree.com/home/mortgage/first-time-buyer",
+        "lexical": 0,
+        "semantic": 100,
+        "margin": 0.37237727642059326
+      },
+      {
+        "url": "themortgagereports.com/first-time-homebuyer",
+        "lexical": 0,
+        "semantic": 71,
+        "margin": 0.17757540941238403
+      },
+      {
+        "url": "fanniemae.com/research-and-insights/housing-forecast",
+        "lexical": 0,
+        "semantic": 85,
+        "margin": 0.2118746042251587
+      },
+      {
+        "url": "census.gov/topics/housing/data",
+        "lexical": 0,
+        "semantic": 74,
+        "margin": 0.184289813041687
+      },
+      {
+        "url": "moving.com/tips/relocation-checklist",
+        "lexical": 0,
+        "semantic": 100,
+        "margin": 0.26677294075489044
+      },
+      {
+        "url": "move.org/moving-guides/choosing-a-neighborhood",
+        "lexical": 0,
+        "semantic": 100,
+        "margin": 0.35762396454811096
+      }
+    ]
+  },
+  "path_only_vs_path_plus_domain": {
+    "compared": 121,
+    "no_path_words_skipped": 0,
+    "mean_abs_diff": 9.165289256198347,
+    "mean_signed_diff": -1.28099173553719,
+    "band_changes": 19,
+    "largest_differences": [
+      {
+        "url": "mortgagehelpdesk.org/guides/fixed-vs-adjustable",
+        "path_only": 0,
+        "path_plus_domain": 82,
+        "diff": 82
+      },
+      {
+        "url": "mortgagetipsdaily.com/rates/understanding-apr",
+        "path_only": 0,
+        "path_plus_domain": 68,
+        "diff": 68
+      },
+      {
+        "url": "zillow.com/learn/celebrity-home-tour",
+        "path_only": 0,
+        "path_plus_domain": 57,
+        "diff": 57
+      },
+      {
+        "url": "realtor.com/advice/food/quick-weeknight-dinners",
+        "path_only": 0,
+        "path_plus_domain": 52,
+        "diff": 52
+      },
+      {
+        "url": "bobvila.com/articles/home-renovation-budget",
+        "path_only": 100,
+        "path_plus_domain": 51,
+        "diff": -49
+      },
+      {
+        "url": "zillow.com/learn/mortgage-preapproval",
+        "path_only": 100,
+        "path_plus_domain": 54,
+        "diff": -46
+      },
+      {
+        "url": "mortgagecalculator.org/helpful-advice/closing-costs",
+        "path_only": 26,
+        "path_plus_domain": 67,
+        "diff": 41
+      },
+      {
+        "url": "nar.realtor/research-and-statistics/housing-statistics",
+        "path_only": 68,
+        "path_plus_domain": 30,
+        "diff": -38
+      },
+      {
+        "url": "apartmenttherapy.com/cleaning/weekly-cleaning-checklist",
+        "path_only": 42,
+        "path_plus_domain": 7,
+        "diff": -35
+      },
+      {
+        "url": "familyhandyman.com/project/basement-remodel-cost",
+        "path_only": 50,
+        "path_plus_domain": 82,
+        "diff": 32
+      },
+      {
+        "url": "moving.com/tips/moving-with-pets",
+        "path_only": 58,
+        "path_plus_domain": 88,
+        "diff": 30
+      },
+      {
+        "url": "politicsnow.org/elections/housing-policy-debate",
+        "path_only": 73,
+        "path_plus_domain": 43,
+        "diff": -30
+      },
+      {
+        "url": "realtytimes.com/consumeradvice/buyersadvice/item/first-home",
+        "path_only": 100,
+        "path_plus_domain": 71,
+        "diff": -29
+      },
+      {
+        "url": "themortgagereports.com/first-time-homebuyer",
+        "path_only": 100,
+        "path_plus_domain": 71,
+        "diff": -29
+      },
+      {
+        "url": "zillow.com/homes/for_sale",
+        "path_only": 61,
+        "path_plus_domain": 33,
+        "diff": -28
+      }
+    ]
+  },
+  "examples": {
+    "high": [
+      {
+        "source": "match",
+        "url": "zillow.com/learn/new-construction-home-buying",
+        "score": 84,
+        "reason": "URL: matched \"new construction, home buying\" closest topic: This page offers neighborhood guides and relocation informat"
+      },
+      {
+        "source": "match",
+        "url": "redfin.com/blog/new-construction-vs-existing-home",
+        "score": 84,
+        "reason": "URL: matched \"new construction\" closest topic: This page shows new construction homes for sale in master pl"
+      },
+      {
+        "source": "match",
+        "url": "newhomesource.com/guide/floor-plan-basics",
+        "score": 84,
+        "reason": "URL: matched \"floor plan\" closest topic: This page helps people buy a newly built home with floor pla"
+      },
+      {
+        "source": "match",
+        "url": "rocketmortgage.com/learn/home-buying-process",
+        "score": 84,
+        "reason": "URL: matched \"home buying\" closest topic: This page provides a guide to the home buying process for fi"
+      },
+      {
+        "source": "match",
+        "url": "consumerfinance.gov/owning-a-home/loan-options",
+        "score": 84,
+        "reason": "URL: matched \"home loan\" closest topic: This page explains mortgage options and financing for new ho"
+      }
+    ],
+    "low": [
+      {
+        "source": "miss",
+        "url": "rentalmarketwatch.net/rentals/tenant-advice",
+        "score": 0,
+        "reason": "URL: closest topic: This page offers neighborhood guides and relocation informat excluded topic \"tenant\" (capped at 25)"
+      },
+      {
+        "source": "miss",
+        "url": "sportsdailynews.net/soccer/transfer-rumours",
+        "score": 0,
+        "reason": "URL: closest topic: This page discusses housing market trends and new home prici"
+      },
+      {
+        "source": "miss",
+        "url": "weatheralertnetwork.org/forecast/severe-weather",
+        "score": 0,
+        "reason": "URL: closest topic: This page covers outdoor living spaces landscaping and backy"
+      },
+      {
+        "source": "miss",
+        "url": "politicaldailybrief.com/world/election-analysis",
+        "score": 0,
+        "reason": "URL: closest topic: This page discusses housing market trends and new home prici"
+      },
+      {
+        "source": "miss",
+        "url": "techgamingreviews.net/gaming/best-headsets",
+        "score": 0,
+        "reason": "URL: closest topic: This page covers outdoor living spaces landscaping and backy excluded topic \"gaming\" (capped at 25)"
+      }
+    ],
+    "borderline": [
+      {
+        "source": "miss",
+        "url": "homebuyerbasics.info/closing-costs-explained",
+        "score": 69,
+        "reason": "URL: matched \"closing cost\" closest topic: This page helps people buy a newly built home with floor pla"
+      },
+      {
+        "source": "match",
+        "url": "rocketmortgage.com/learn/new-construction-loans",
+        "score": 67,
+        "reason": "URL: matched \"construction loan\" closest topic: This page helps people buy a newly built home with floor pla"
+      },
+      {
+        "source": "match",
+        "url": "mortgagecalculator.org/helpful-advice/closing-costs",
+        "score": 64,
+        "reason": "URL: matched \"closing cost\" closest topic: This page helps people buy a newly built home with floor pla Crawl failed; URL-only score"
+      },
+      {
+        "source": "match",
+        "url": "theclose.com/real-estate/first-time-buyer",
+        "score": 62,
+        "reason": "URL: matched \"real estate\" closest topic: This page provides a guide to the home buying process for fi Crawl failed; URL-only score"
+      },
+      {
+        "source": "match",
+        "url": "thehousedesigners.com/articles/open-floor-plan",
+        "score": 62,
+        "reason": "URL: matched \"floor plan\" closest topic: This page helps people buy a newly built home with floor pla Crawl failed; URL-only score"
+      }
+    ],
+    "keyword_traps": [],
+    "review_required": [
+      {
+        "url": "realtor.com/realestateandhomes-detail/123-main-st",
+        "score": 5,
+        "caps": [
+          "embedding_contradiction"
+        ]
+      },
+      {
+        "url": "redfin.com/blog/what-is-a-contingency",
+        "score": 0,
+        "caps": [
+          "embedding_contradiction"
+        ]
+      },
+      {
+        "url": "redfin.com/city/12345/CA/San-Diego",
+        "score": 3,
+        "caps": [
+          "embedding_contradiction"
+        ]
+      },
+      {
+        "url": "newhomesource.com/resourcecenter/articles/builder-warranty",
+        "score": 13,
+        "caps": [
+          "embedding_contradiction"
+        ]
+      },
+      {
+        "url": "freddiemac.com/research/forecast/2026",
+        "score": 0,
+        "caps": [
+          "embedding_contradiction"
+        ]
+      }
+    ]
+  },
+  "crawl_report": {
+    "budget_report": {
+      "group_a": {
+        "candidates": 1,
+        "selected": 1,
+        "skipped_budget": 0,
+        "candidate_sampled_count": 13,
+        "selected_sampled_count": 13
+      },
+      "group_b": {
+        "candidates": 39,
+        "selected": 39,
+        "skipped_budget": 0,
+        "candidate_sampled_count": 2089,
+        "selected_sampled_count": 2089
+      },
+      "total_budget": 200,
+      "budget_a": 100,
+      "budget_b": 100
+    },
+    "status_counts": {
+      "fetch_failed": 36,
+      "insufficient_content": 3,
+      "success": 1,
+      "skipped_budget": 0,
+      "not_candidate": 81
+    },
+    "failure_reasons": {
+      "HTTPSConnectionPool(host='tinyurl-homeguide.example', port=443): Max retries exceeded with url: /article/abc123 (Caused by NameResolutionError(\"HTTPSConnection(host='tinyurl-homeguide.example', port=443): Failed to resolve 'tinyurl-homeguide.example' ([Errno 11001] getaddrinfo failed)\"))": 1,
+      "HTTP 404": 20,
+      "Too many redirects": 1,
+      "HTTPSConnectionPool(host='smalltownhomeblog.com', port=443): Max retries exceeded with url: /buying/first-home-checklist (Caused by NameResolutionError(\"HTTPSConnection(host='smalltownhomeblog.com', port=443): Failed to resolve 'smalltownhomeblog.com' ([Errno 11001] getaddrinfo failed)\"))": 1,
+      "HTTP 405": 1,
+      "HTTP 403": 5,
+      "HTTPSConnectionPool(host='localpropertyinsights.net', port=443): Max retries exceeded with url: /market/housing-prices (Caused by NameResolutionError(\"HTTPSConnection(host='localpropertyinsights.net', port=443): Failed to resolve 'localpropertyinsights.net' ([Errno 11001] getaddrinfo failed)\"))": 1,
+      "HTTPSConnectionPool(host='budgetmortgageblog.org', port=443): Max retries exceeded with url: /loan/preapproval-steps (Caused by NameResolutionError(\"HTTPSConnection(host='budgetmortgageblog.org', port=443): Failed to resolve 'budgetmortgageblog.org' ([Errno 11001] getaddrinfo failed)\"))": 1,
+      "HTTPSConnectionPool(host='kitchenrenoideas.com', port=443): Max retries exceeded with url: /remodel/budget-kitchen-update (Caused by NameResolutionError(\"HTTPSConnection(host='kitchenrenoideas.com', port=443): Failed to resolve 'kitchenrenoideas.com' ([Errno 11001] getaddrinfo failed)\"))": 1,
+      "HTTPSConnectionPool(host='mortgagetipsdaily.com', port=443): Max retries exceeded with url: /rates/understanding-apr (Caused by NameResolutionError(\"HTTPSConnection(host='mortgagetipsdaily.com', port=443): Failed to resolve 'mortgagetipsdaily.com' ([Errno 11001] getaddrinfo failed)\"))": 1,
+      "Insufficient content: 0 words": 1,
+      "HTTPSConnectionPool(host='relocationnotes.org', port=443): Max retries exceeded with url: /neighborhoods/moving-to-suburbs (Caused by NameResolutionError(\"HTTPSConnection(host='relocationnotes.org', port=443): Failed to resolve 'relocationnotes.org' ([Errno 11001] getaddrinfo failed)\"))": 1,
+      "HTTPSConnectionPool(host='kitchenmakeoverblog.net', port=443): Max retries exceeded with url: /design/cabinet-layout (Caused by NameResolutionError(\"HTTPSConnection(host='kitchenmakeoverblog.net', port=443): Failed to resolve 'kitchenmakeoverblog.net' ([Errno 11001] getaddrinfo failed)\"))": 1,
+      "Insufficient content: 35 words": 1,
+      "HTTPSConnectionPool(host='builderwatch.info', port=443): Max retries exceeded with url: /new-homes/builder-warranty (Caused by NameResolutionError(\"HTTPSConnection(host='builderwatch.info', port=443): Failed to resolve 'builderwatch.info' ([Errno 11001] getaddrinfo failed)\"))": 1,
+      "Insufficient content: 6 words": 1
+    },
+    "crawled_details": [
+      {
+        "url": "tinyurl-homeguide.example/article/abc123",
+        "status": "fetch_failed",
+        "http_status": null,
+        "word_count": 0,
+        "url_score": 4,
+        "content_score": null,
+        "scored_from": "crawl_failed"
+      },
+      {
+        "url": "realtor.com/advice/buy/first-time-homebuyer-guide",
+        "status": "fetch_failed",
+        "http_status": 404,
+        "word_count": 0,
+        "url_score": 60,
+        "content_score": null,
+        "scored_from": "crawl_failed"
+      },
+      {
+        "url": "nerdwallet.com/mortgages/mortgage-preapproval",
+        "status": "fetch_failed",
+        "http_status": 404,
+        "word_count": 0,
+        "url_score": 60,
+        "content_score": null,
+        "scored_from": "crawl_failed"
+      },
+      {
+        "url": "houzz.com/magazine/modern-kitchen-design-stsetivw-vs~123",
+        "status": "fetch_failed",
+        "http_status": null,
+        "word_count": 0,
+        "url_score": 60,
+        "content_score": null,
+        "scored_from": "crawl_failed"
+      },
+      {
+        "url": "smalltownhomeblog.com/buying/first-home-checklist",
+        "status": "fetch_failed",
+        "http_status": null,
+        "word_count": 0,
+        "url_score": 53,
+        "content_score": null,
+        "scored_from": "crawl_failed"
+      },
+      {
+        "url": "bankrate.com/mortgages/what-is-a-mortgage",
+        "status": "fetch_failed",
+        "http_status": 405,
+        "word_count": 0,
+        "url_score": 60,
+        "content_score": null,
+        "scored_from": "crawl_failed"
+      },
+      {
+        "url": "themortgagereports.com/first-time-homebuyer",
+        "status": "fetch_failed",
+        "http_status": 404,
+        "word_count": 0,
+        "url_score": 43,
+        "content_score": null,
+        "scored_from": "crawl_failed"
+      },
+      {
+        "url": "homes.com/blog/first-time-homebuyer-mistakes",
+        "status": "fetch_failed",
+        "http_status": 403,
+        "word_count": 0,
+        "url_score": 60,
+        "content_score": null,
+        "scored_from": "crawl_failed"
+      },
+      {
+        "url": "houseplans.com/blog/choosing-a-house-plan",
+        "status": "fetch_failed",
+        "http_status": 404,
+        "word_count": 0,
+        "url_score": 60,
+        "content_score": null,
+        "scored_from": "crawl_failed"
+      },
+      {
+        "url": "moving.com/tips/relocation-checklist",
+        "status": "fetch_failed",
+        "http_status": 404,
+        "word_count": 0,
+        "url_score": 60,
+        "content_score": null,
+        "scored_from": "crawl_failed"
+      },
+      {
+        "url": "mortgagehelpdesk.org/guides/fixed-vs-adjustable",
+        "status": "fetch_failed",
+        "http_status": 404,
+        "word_count": 0,
+        "url_score": 49,
+        "content_score": null,
+        "scored_from": "crawl_failed"
+      },
+      {
+        "url": "housingwire.com/articles/mortgage-rate-outlook",
+        "status": "fetch_failed",
+        "http_status": 404,
+        "word_count": 0,
+        "url_score": 56,
+        "content_score": null,
+        "scored_from": "crawl_failed"
+      },
+      {
+        "url": "localpropertyinsights.net/market/housing-prices",
+        "status": "fetch_failed",
+        "http_status": null,
+        "word_count": 0,
+        "url_score": 45,
+        "content_score": null,
+        "scored_from": "crawl_failed"
+      },
+      {
+        "url": "lendingtree.com/home/mortgage/first-time-buyer",
+        "status": "fetch_failed",
+        "http_status": 404,
+        "word_count": 0,
+        "url_score": 60,
+        "content_score": null,
+        "scored_from": "crawl_failed"
+      },
+      {
+        "url": "builderonline.com/design/kitchen-layout-trends",
+        "status": "fetch_failed",
+        "http_status": 404,
+        "word_count": 0,
+        "url_score": 60,
+        "content_score": null,
+        "scored_from": "crawl_failed"
+      },
+      {
+        "url": "thehousedesigners.com/articles/open-floor-plan",
+        "status": "fetch_failed",
+        "http_status": 403,
+        "word_count": 0,
+        "url_score": 62,
+        "content_score": null,
+        "scored_from": "crawl_failed"
+      },
+      {
+        "url": "budgetmortgageblog.org/loan/preapproval-steps",
+        "status": "fetch_failed",
+        "http_status": null,
+        "word_count": 0,
+        "url_score": 60,
+        "content_score": null,
+        "scored_from": "crawl_failed"
+      },
+      {
+        "url": "fanniemae.com/research-and-insights/housing-forecast",
+        "status": "fetch_failed",
+        "http_status": 404,
+        "word_count": 0,
+        "url_score": 51,
+        "content_score": null,
+        "scored_from": "crawl_failed"
+      },
+      {
+        "url": "kitchenrenoideas.com/remodel/budget-kitchen-update",
+        "status": "fetch_failed",
+        "http_status": null,
+        "word_count": 0,
+        "url_score": 52,
+        "content_score": null,
+        "scored_from": "crawl_failed"
+      },
+      {
+        "url": "bobvila.com/articles/home-renovation-budget",
+        "status": "fetch_failed",
+        "http_status": 404,
+        "word_count": 0,
+        "url_score": 45,
+        "content_score": null,
+        "scored_from": "crawl_failed"
+      },
+      {
+        "url": "mortgagetipsdaily.com/rates/understanding-apr",
+        "status": "fetch_failed",
+        "http_status": null,
+        "word_count": 0,
+        "url_score": 41,
+        "content_score": null,
+        "scored_from": "crawl_failed"
+      },
+      {
+        "url": "move.org/moving-guides/choosing-a-neighborhood",
+        "status": "fetch_failed",
+        "http_status": 404,
+        "word_count": 0,
+        "url_score": 60,
+        "content_score": null,
+        "scored_from": "crawl_failed"
+      },
+      {
+        "url": "familyhandyman.com/project/basement-remodel-cost",
+        "status": "fetch_failed",
+        "http_status": 404,
+        "word_count": 0,
+        "url_score": 49,
+        "content_score": null,
+        "scored_from": "crawl_failed"
+      },
+      {
+        "url": "thisoldhouse.com/home-finances/reviews/mortgage-basics",
+        "status": "fetch_failed",
+        "http_status": 404,
+        "word_count": 0,
+        "url_score": 60,
+        "content_score": null,
+        "scored_from": "crawl_failed"
+      },
+      {
+        "url": "floorplanreview.com/house-plans/open-concept",
+        "status": "insufficient_content",
+        "http_status": 200,
+        "word_count": 0,
+        "url_score": 58,
+        "content_score": null,
+        "scored_from": "crawl_failed"
+      },
+      {
+        "url": "propertyshark.com/Real-Estate-Reports/market-trends",
+        "status": "fetch_failed",
+        "http_status": 403,
+        "word_count": 0,
+        "url_score": 36,
+        "content_score": null,
+        "scored_from": "crawl_failed"
+      },
+      {
+        "url": "realtytimes.com/consumeradvice/buyersadvice/item/first-home",
+        "status": "fetch_failed",
+        "http_status": 403,
+        "word_count": 0,
+        "url_score": 43,
+        "content_score": null,
+        "scored_from": "crawl_failed"
+      },
+      {
+        "url": "relocationnotes.org/neighborhoods/moving-to-suburbs",
+        "status": "fetch_failed",
+        "http_status": null,
+        "word_count": 0,
+        "url_score": 60,
+        "content_score": null,
+        "scored_from": "crawl_failed"
+      },
+      {
+        "url": "theclose.com/real-estate/first-time-buyer",
+        "status": "fetch_failed",
+        "http_status": 403,
+        "word_count": 0,
+        "url_score": 62,
+        "content_score": null,
+        "scored_from": "crawl_failed"
+      },
+      {
+        "url": "kitchenmakeoverblog.net/design/cabinet-layout",
+        "status": "fetch_failed",
+        "http_status": null,
+        "word_count": 0,
+        "url_score": 58,
+        "content_score": null,
+        "scored_from": "crawl_failed"
+      },
+      {
+        "url": "mortgagecalculator.org/helpful-advice/closing-costs",
+        "status": "fetch_failed",
+        "http_status": 404,
+        "word_count": 0,
+        "url_score": 64,
+        "content_score": null,
+        "scored_from": "crawl_failed"
+      },
+      {
+        "url": "homeguides.sfgate.com/choosing-kitchen-countertops",
+        "status": "insufficient_content",
+        "http_status": 200,
+        "word_count": 35,
+        "url_score": 43,
+        "content_score": null,
+        "scored_from": "crawl_failed"
+      },
+      {
+        "url": "landscapingnetwork.com/landscape-design/front-yard",
+        "status": "fetch_failed",
+        "http_status": 404,
+        "word_count": 0,
+        "url_score": 60,
+        "content_score": null,
+        "scored_from": "crawl_failed"
+      },
+      {
+        "url": "porch.com/resources/home-improvement/renovation-costs",
+        "status": "fetch_failed",
+        "http_status": 404,
+        "word_count": 0,
+        "url_score": 45,
+        "content_score": null,
+        "scored_from": "crawl_failed"
+      },
+      {
+        "url": "moving.com/tips/moving-with-pets",
+        "status": "success",
+        "http_status": 200,
+        "word_count": 1296,
+        "url_score": 53,
+        "content_score": 29,
+        "scored_from": "crawl"
+      },
+      {
+        "url": "census.gov/topics/housing/data",
+        "status": "fetch_failed",
+        "http_status": 404,
+        "word_count": 0,
+        "url_score": 44,
+        "content_score": null,
+        "scored_from": "crawl_failed"
+      },
+      {
+        "url": "neighborhoodscout.com/blog/best-neighborhoods",
+        "status": "fetch_failed",
+        "http_status": 404,
+        "word_count": 0,
+        "url_score": 42,
+        "content_score": null,
+        "scored_from": "crawl_failed"
+      },
+      {
+        "url": "builderwatch.info/new-homes/builder-warranty",
+        "status": "fetch_failed",
+        "http_status": null,
+        "word_count": 0,
+        "url_score": 52,
+        "content_score": null,
+        "scored_from": "crawl_failed"
+      },
+      {
+        "url": "areavibes.com/real-estate-market-trends",
+        "status": "fetch_failed",
+        "http_status": 404,
+        "word_count": 0,
+        "url_score": 41,
+        "content_score": null,
+        "scored_from": "crawl_failed"
+      },
+      {
+        "url": "gardenista.com/posts/low-maintenance-yard-design",
+        "status": "insufficient_content",
+        "http_status": 200,
+        "word_count": 6,
+        "url_score": 60,
+        "content_score": null,
+        "scored_from": "crawl_failed"
+      }
+    ]
+  },
+  "runtimes_seconds": {
+    "step0_profile": 0.0,
+    "step1_parse": 0.0,
+    "step2_match": 0.0,
+    "step3_score": 5.33,
+    "step6_crawl": 0.08,
+    "domain_variant_comparison": 0.25
+  }
+}

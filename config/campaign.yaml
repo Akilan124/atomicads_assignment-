@@ -1,0 +1,386 @@
+# Campaign Configuration for US Homebuilder Contextual Relevance Scoring
+# Version: 1.0 (placeholders - tune from reviewed labels only)
+# All numeric values are initial hypotheses, not validated
+
+config_version: "1.0"
+embedding_model: "sentence-transformers/all-MiniLM-L6-v2"
+include_domain_in_text: true
+
+# ============================================================
+# POSITIVE PHRASE GROUPS (weights are placeholders)
+# ============================================================
+positive_phrases:
+  strong:
+    weight: 60
+    phrases:
+      - "new construction"
+      - "floor plan"
+      - "model home"
+      - "home buyer"
+      - "first time home buyer"
+      - "mortgage rate"
+      - "home loan"
+      - "pre approval"
+      - "down payment"
+      - "closing cost"
+      - "new home community"
+      - "homebuilder"
+      - "build on your lot"
+      - "custom home"
+      - "move in ready"
+      - "quick move in"
+      - "home buying"
+      - "buy new home"
+      - "new home purchase"
+      - "construction loan"
+      - "home financing"
+  medium:
+    weight: 35
+    phrases:
+      - "home design"
+      - "kitchen remodel"
+      - "bathroom remodel"
+      - "home renovation"
+      - "outdoor living"
+      - "landscaping"
+      - "patio design"
+      - "deck design"
+      - "backyard design"
+      - "interior design"
+      - "home decor"
+      - "relocation guide"
+      - "neighborhood guide"
+      - "school district"
+      - "community amenities"
+      - "hoa"
+      - "property tax"
+      - "home inspection"
+      - "appraisal"
+      - "title insurance"
+      - "earnest money"
+  weak:
+    weight: 15
+    phrases:
+      - "real estate news"
+      - "housing market"
+      - "home price"
+      - "interest rate"
+      - "refinance"
+      - "home equity"
+      - "seller market"
+      - "buyer market"
+      - "inventory"
+      - "listing"
+      - "open house"
+      - "home staging"
+      - "curb appeal"
+      - "smart home"
+      - "energy efficient"
+      - "warranty"
+      - "home maintenance"
+      - "seasonal maintenance"
+
+# ============================================================
+# NEGATIVE PHRASE GROUPS
+# ============================================================
+negative_phrases:
+  strong:
+    weight: 100
+    phrases:
+      - "recipe"
+      - "cooking"
+      - "baking"
+      - "ingredients"
+      - "meal prep"
+      - "restaurant review"
+      - "gift guide"
+      - "shopping roundup"
+      - "best gift"
+      - "celebrity"
+      - "sports"
+      - "gaming"
+      - "politics"
+      - "crime"
+      - "weather forecast"
+      - "commercial real estate"
+      - "rental only"
+      - "apartment rental"
+      - "homes for rent"
+      - "apartments for rent"
+      - "property management"
+      - "landlord"
+      - "tenant"
+  weak:
+    weight: 50
+    phrases:
+      - "home decor tips"
+      - "diy craft"
+      - "holiday decor"
+      - "party planning"
+      - "wedding"
+      - "baby shower"
+      - "gift idea"
+      - "product review"
+      - "unboxing"
+      - "tech review"
+      - "phone review"
+      - "laptop review"
+
+# ============================================================
+# POSITIVE OVERRIDE PHRASES (can bypass WEAK negatives only)
+# Must be PRIMARY TOPIC (in slug for URL, in title/H1 for content)
+# ============================================================
+positive_overrides:
+  - "kitchen remodel"
+  - "bathroom remodel"
+  - "home renovation"
+  - "outdoor kitchen"
+  - "landscape design"
+  - "patio remodel"
+  - "deck remodel"
+  - "basement remodel"
+  - "addition remodel"
+  - "whole house remodel"
+
+# ============================================================
+# PROTOTYPE SENTENCES FOR EMBEDDING COMPARISON
+# ============================================================
+prototypes:
+  positive:
+    - "This page helps people buy a newly built home with floor plans pricing and financing"
+    - "This page shows new construction homes for sale in master planned communities"
+    - "This page explains mortgage options and financing for new home buyers"
+    - "This page provides a guide to the home buying process for first time buyers"
+    - "This page features kitchen and bathroom renovation ideas for homeowners"
+    - "This page covers outdoor living spaces landscaping and backyard design"
+    - "This page offers neighborhood guides and relocation information for home buyers"
+    - "This page discusses housing market trends and new home pricing"
+  negative:
+    - "This page contains a cooking recipe with ingredients and instructions"
+    - "This page is a gift guide or shopping roundup with product recommendations"
+    - "This page covers celebrity news entertainment or gossip"
+    - "This page is about sports scores teams or athletes"
+    - "This page is about video games gaming hardware or esports"
+    - "This page discusses politics elections or crime reports"
+    - "This page provides weather forecasts or alerts"
+    - "This page lists commercial real estate properties for lease or sale"
+    - "This page shows rental apartments or property management services"
+
+# ============================================================
+# SCORING WEIGHTS AND THRESHOLDS (PLACEHOLDERS)
+# ============================================================
+scoring:
+  # Fusion weights
+  w_sem: 0.6
+  w_lex: 0.4
+  
+  # Exclusion caps
+  strong_cap: 25
+  weak_cap: 55
+  domain_only_cap: 55
+  
+  # Margin to semantic score mapping (placeholder - refit from labels)
+  margin_min: 0.0
+  margin_max: 0.25
+  
+  # Bands (placeholders - set from score distributions + reviewed labels)
+  relevant_min: 70
+  review_min: 40
+  not_relevant_max: 39
+  
+  # Embedding-conflict flag: review when |best_pos_sim - best_neg_sim| is below this
+  conflict_margin: 0.05
+
+  # Opaque URL threshold
+  opaque_token_threshold: 2
+  
+  # Content length limits
+  content_min_words: 50
+  content_max_words: 300
+
+# ============================================================
+# CRAWL POLICY
+# ============================================================
+crawl:
+  # Trigger: opaque OR score in [35, 65]
+  score_low: 35
+  score_high: 65
+  
+  # Budget split (group A = opaque, group B = uncertain non-opaque)
+  budget_total: 200
+  group_a_share: 0.5
+  budget_rollover: true
+  
+  # Rate limiting
+  max_requests_per_second_per_domain: 1
+  request_timeout_seconds: 15
+  max_redirects: 5
+  
+  # User agent
+  user_agent: "AtomicAds-RelevanceBot/1.0 (+https://atomicads.ai/bot)"
+
+# ============================================================
+# TOKENIZATION CONFIG
+# ============================================================
+tokenization:
+  # Lexicon matching treats simple plurals as the same word (rates -> rate)
+  stem_plurals: true
+  stop_words:
+    - "the"
+    - "a"
+    - "an"
+    - "and"
+    - "or"
+    - "but"
+    - "in"
+    - "on"
+    - "at"
+    - "to"
+    - "for"
+    - "of"
+    - "with"
+    - "by"
+    - "from"
+    - "as"
+    - "is"
+    - "was"
+    - "are"
+    - "were"
+    - "be"
+    - "been"
+    - "being"
+    - "have"
+    - "has"
+    - "had"
+    - "do"
+    - "does"
+    - "did"
+    - "will"
+    - "would"
+    - "could"
+    - "should"
+    - "may"
+    - "might"
+    - "must"
+    - "can"
+    - "this"
+    - "that"
+    - "these"
+    - "those"
+    - "i"
+    - "you"
+    - "he"
+    - "she"
+    - "it"
+    - "we"
+    - "they"
+    - "me"
+    - "him"
+    - "her"
+    - "us"
+    - "them"
+    - "my"
+    - "your"
+    - "his"
+    - "its"
+    - "our"
+    - "their"
+    - "mine"
+    - "yours"
+    - "hers"
+    - "ours"
+    - "theirs"
+  # Never drop these even if in stop_words
+  keep_words:
+    - "buy"
+    - "sell"
+    - "new"
+    - "mortgage"
+    - "rent"
+    - "home"
+    - "house"
+    - "plan"
+  generic_tokens:
+    - "article"
+    - "video"
+    - "news"
+    - "story"
+    - "blog"
+    - "post"
+    - "page"
+    - "category"
+    - "tag"
+    - "author"
+    - "date"
+    - "archive"
+    - "search"
+    - "results"
+  # Remove these patterns from tokens
+  remove_patterns:
+    - '^\d{4}$'           # years
+    - '^\d{1,2}$'         # day/month numbers
+    - '^\d{6,}$'          # long numeric IDs
+    - '^[a-f0-9]{8,}$'    # hex hashes (8+ hex chars)
+    - '^(html?|php|asp|jsp|pdf)$'  # extensions (split on . already)
+
+# ============================================================
+# TEXT TEMPLATE FOR EMBEDDING
+# ============================================================
+text_template: "{section_tokens} {slug_tokens}. site: {domain_words}"
+
+# ============================================================
+# MATCHER CONFIG
+# ============================================================
+matcher:
+  lowercase_path: false  # keep path case as-is by default
+
+# ============================================================
+# RECOMMENDATION ENGINE (Step 8)
+# Every threshold the recommendation engine uses.
+# Change a number here to change the engine - no code edit needed.
+# These are placeholders until human-reviewed labels exist.
+# ============================================================
+recommendations:
+  # Score bands (same defaults as the scoring block above)
+  relevant_min: 70                # score >= this counts as relevant
+  review_min: 40                  # score >= this (but < relevant) = needs a human look
+
+  # ADD - new target-list entries for relevant missed traffic
+  add_min_score: 70                # a missed URL must reach this score to count
+  add_min_urls_per_section: 2      # supporting URLs for a section-level ADD
+  add_min_urls_per_domain: 3       # supporting URLs for a whole-domain ADD
+  add_min_domain_sections: 2       # distinct top sections needed for a domain ADD
+  add_max_domain_not_relevant_pct: 40  # cap on mixed-topic traffic under a domain ADD
+  add_min_section_relevant_pct: 60    # a section is promoted only when its pages are mostly relevant
+  add_max_level_depth: 2           # deepest section path considered (domain/section/page)
+
+  # EXPAND - an existing entry is too narrow for the traffic beside it
+  expand_min_score: 70
+  expand_min_urls: 2
+  expand_min_shared_depth: 1       # minimum path segments in the wider parent target
+
+  # REMOVE - an existing entry keeps bringing excluded-topic pages
+  remove_min_urls: 3               # measured (informative) URLs needed before removing
+  remove_min_negative_urls: 2      # low-scoring URLs that count as repeated evidence
+  remove_min_not_relevant_pct: 60
+  remove_max_relevant_pct: 40
+  remove_min_negative_evidence_pct: 50  # excluded-topic evidence among low-scoring URLs
+  remove_max_opaque_pct: 40            # opaque URLs are never proof of irrelevance
+
+  # REVIEW - the conservative fallback
+  review_min_urls: 1
+  review_max_rows: 40
+
+  # Evidence signals read from the audit trail
+  positive_margin_min: 0.05       # embedding margin above which a positive signal counts
+  negative_semantic_max: 10       # semantic score at/below which a URL is far from every relevant topic
+
+  # Confidence levels (evidence strength, not relevance)
+  level_high_min_urls: 3
+  level_high_min_sampled: 50
+  level_high_min_pct: 80           # consistency of the relevant/not-relevant band
+  level_medium_min_urls: 2
+
+  # Output limits
+  max_rows: 120
+  top_n_in_report: 15

@@ -1,0 +1,31 @@
+{
+  "timings_seconds": {
+    "step0_profile": 0.0,
+    "step1_parse": 0.0,
+    "step2_match": 0.0,
+    "step3_score": 5.33,
+    "step6_crawl": 0.08,
+    "domain_variant_comparison": 0.25,
+    "step7_outputs": 0.29,
+    "step8_recommendations": 0.02
+  },
+  "matcher_data_check": {
+    "passed": true,
+    "match_urls_without_target": 0,
+    "miss_urls_with_target": 0
+  },
+  "crawl_status_counts": {
+    "fetch_failed": 36,
+    "insufficient_content": 3,
+    "success": 1,
+    "skipped_budget": 0,
+    "not_candidate": 81
+  },
+  "validation_passed": true,
+  "recommendation_action_counts": {
+    "ADD": 7,
+    "REMOVE": 1,
+    "REVIEW": 40
+  },
+  "recommendation_validation_passed": true
+}
