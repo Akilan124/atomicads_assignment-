@@ -399,7 +399,7 @@ task2:
   review_score_min: 40
 
   # Minimum evidence before a target is judged at all
-  min_urls: 1
+  min_urls: 3
   min_sampled_count: 50
 
   # REMOVE - the entry brings mostly irrelevant traffic
