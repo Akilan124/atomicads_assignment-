@@ -4,13 +4,18 @@
   "mode": "autonomous safety-hardening and final verification",
   "started": "2026-12-13",
   "finished": "2026-12-16",
-  "current_phase": "verified_published",
+  "current_phase": "version_2_published",
+  "release": {
+    "version": "2.0",
+    "branch": "version-2"
+  },
   "commit": {
     "base_before_final_hardening": "7261ccc",
-    "final": "Git HEAD; subject 'feat: harden targeting pipeline'"
+    "implementation": "7d8ab34eaa5ec16bc42946f9faa9ed48c5ab69b2",
+    "release": "Git HEAD; subject 'chore: release version 2'"
   },
   "pushed": true,
-  "remote": "origin/main",
+  "remote": "origin/version-2",
   "data": {
     "targets": 50,
     "match_urls": 61,
