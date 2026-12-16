@@ -23,14 +23,14 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional, Sequence, Set, Tuple
 
-from recommendation_data import (
+from .recommendation_data import (
     CandidateMetrics,
     Recommendation,
     RecommendationInputs,
     UrlEvidence,
     calculate_candidate_metrics,
 )
-from recommendation_rules import RecommendationRules
+from .recommendation_rules import RecommendationRules
 
 # Order used when sorting the output file (ADD first, REVIEW last).
 ACTION_ORDER = {"ADD": 0, "EXPAND": 1, "REMOVE": 2, "REVIEW": 3}

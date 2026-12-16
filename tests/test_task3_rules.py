@@ -159,12 +159,17 @@ class TestSupport:
         assert not ok
         assert "uncertain traffic share" in reason
 
-    def test_the_thresholds_come_from_the_config(self):
+    def test_configured_thresholds_apply_but_two_pages_are_the_absolute_floor(self):
         block = dict(task3_config()["site"])
         block["min_relevant_urls"] = 1
-        metrics = group_metrics([record("a.com/x", 80, 100, band="relevant")])
-        ok, _ = group_is_supported(metrics, block)
-        assert ok
+        one_page = group_metrics([record("a.com/x", 80, 100, band="relevant")])
+        assert not group_is_supported(one_page, block)[0]
+
+        two_pages = group_metrics([
+            record("a.com/x", 80, 100, band="relevant"),
+            record("a.com/y", 80, 100, band="relevant"),
+        ])
+        assert group_is_supported(two_pages, block)[0]
 
 
 # --------------------------------------------------------------------------------------
@@ -208,6 +213,15 @@ class TestCandidates:
         assert len(candidates) == 1
         assert candidates[0]["target"] == "new.com/buy/plan"
         assert candidates[0]["level"] == "page"
+
+    def test_a_zero_traffic_relevant_page_still_becomes_a_page_entry(self, tmp_path):
+        matcher = matcher_for(tmp_path, ["existing.com"])
+        records = [record("new.com/buy/plan", 80, 0)]
+        candidates = build_candidates(records, ["existing.com"], matcher, task3_config())
+        assert len(candidates) == 1
+        assert candidates[0]["level"] == "page"
+        assert candidates[0]["score"] == 80
+        assert "score 80" in candidates[0]["reason"]
 
     def test_a_domain_with_two_relevant_pages_becomes_a_site_entry(self, tmp_path):
         matcher = matcher_for(tmp_path, ["existing.com"])

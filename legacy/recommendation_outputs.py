@@ -3,9 +3,9 @@ Task 1 recommendation engine - PART 3: writing and checking the output files.
 
 Three jobs:
 
-  write_recommendations_csv()  -> `outputs/recommendations.csv`
+  write_recommendations_csv()  -> `outputs/task1_recommendations.csv`
   validate_recommendations()   -> checks the file against the schema and the source data
-  write_recommendation_report() -> `outputs/recommendation_report.md`
+  write_recommendation_report() -> `outputs/task1_recommendation_report.md`
 
 The validator is the safety net: it re-checks the written file against the raw
 input data, so a bug in the rules cannot quietly produce a plausible-looking
@@ -19,7 +19,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Set
 
-from recommendation_data import (
+from .recommendation_data import (
     RECOMMENDATION_COLUMNS,
     VALID_ACTIONS,
     VALID_LEVELS,
@@ -345,7 +345,7 @@ def write_recommendation_report(recommendations: Sequence[Recommendation], path:
             lines.append(f"| `{r.target}` | {r.action} | {r.level} | {r.score} | "
                          f"{r.url_count} | {r.sampled_count} |")
         lines.append("")
-        lines.append("Full reasons and supporting URLs are in `recommendations.csv` and the audit trail.")
+        lines.append("Full reasons and supporting URLs are in `task1_recommendations.csv` and the audit trail.")
         lines.append("")
 
     # ---- limitations -----------------------------------------------------------------
@@ -390,7 +390,7 @@ def write_recommendation_report(recommendations: Sequence[Recommendation], path:
     # ---- validation ------------------------------------------------------------------
     lines.append("## Validation")
     lines.append("")
-    lines.append(f"- recommendations.csv schema and traceability check: "
+    lines.append(f"- task1_recommendations.csv schema and traceability check: "
                  f"**{'PASS' if validation.get('valid') else 'FAIL'}**")
     for e in validation.get("errors", [])[:10]:
         lines.append(f"  - ERROR: {e}")

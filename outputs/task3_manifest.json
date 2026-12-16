@@ -1,0 +1,27 @@
+{
+  "config_sha256": "87eba25c180022a55089b23011b920e1b7f91aa980852bee8b997c0f364585aa",
+  "inputs": {
+    "data/match_log.csv": "85b2199a766d46935dfddca9cfb456d2cd6080171fac5ad7722cb7a44be73ee5",
+    "data/miss_log.csv": "b48e475c8b2d996d4ee4c73d7c950cd47887675b3277444e38328d779a3e2906",
+    "data/target_list.csv": "e1474da634d3de8880a44b7c158f4f9d43cbb44425a07c3ca141fd3e9cded49a",
+    "outputs/audit.jsonl": "c9256049bddf23fa4d96125e1e4575c7027de4eb14090dc99557ea0fa9435fb4",
+    "outputs/crawl_report.json": "cafa2a55fa4a64a4d66703ae925f02013494d28b7629d5603908cc618fb8ff4d",
+    "outputs/data_profile.md": "c27f8f54b51104d482f7e3a18ac07e3686a1e9888585955532dd0087e737d388",
+    "outputs/evaluation_report.json": "443646fe62cabe9684734d1acaa6b679540c6df976f4806cecb428149d99cb4b",
+    "outputs/input_validation.json": "2d08236b0cc1d71da5a90f37dba6d7b60046c5d22f3cdf380a7de480e07dc779",
+    "outputs/review_sample.csv": "f144c1c2297be3ef5fa8e7143aeb0f075f4fbdc64785996c190ca86fe8802b64",
+    "outputs/scored_matches.csv": "cbffcf9b5f48e3befa1611d93303e0bbf16284c040cf3e58d4bb61f7a3cd82bb",
+    "outputs/scored_misses.csv": "b2b1506264d2a6d70f33b859460db672bf639c1ce717f8fbcfdb70bf011dfe0a",
+    "outputs/task1_manifest.json": "97f797d76e9ce2ff5553a29a6da67684a9fbfca7ac6bf96dc9941bde4f665ed9",
+    "outputs/task1_recommendation_report.md": "a2627e3ffdc38d5ae0922f271be9febb4dbefbac96ee7c756f1501022a9e6d49",
+    "outputs/task1_recommendations.csv": "17c2d50877df89e4b5cc8b28422ff45746bf9db47c3ca41d6f51344503a04c83"
+  },
+  "outputs": {
+    "task3_candidate_audit.csv": "0bf11953b80d8bd18f83ce611e57580f877a5c00a6901180b5bcbabfa11f2a27",
+    "task3_recommendations.csv": "b4cf66d87a25b79202c66dd842c5bd91a91521668088f9d31755d60f776c3ec3",
+    "task3_report.md": "03e3c1da70f1c0f87e77d099f6eb0959a66bc78ee938ffca554ed6b92b7ecc16",
+    "task3_review_queue.csv": "8292e16907e144cec602a69582fb884b23988c8279417bdb2f6b5a10fbb155b3"
+  },
+  "schema_version": 2,
+  "stage": "task3"
+}

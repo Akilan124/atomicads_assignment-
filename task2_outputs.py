@@ -36,23 +36,31 @@ VALID_DECISIONS = ("KEEP", "NARROW", "REMOVE", "REVIEW")
 
 AUDIT_COLUMNS = [
     "target", "level", "decision",
-    "url_count", "sampled_count", "weighted_score",
+    "url_count", "distinct_url_count", "sampled_count", "weighted_score",
     "relevant_count", "review_count", "irrelevant_count", "uncertain_url_count",
+    "conflict_url_count",
     "relevant_sampled_count", "review_sampled_count", "irrelevant_sampled_count",
-    "uncertain_sampled_count",
+    "uncertain_sampled_count", "conflict_sampled_count",
     "relevant_url_share", "review_url_share", "irrelevant_url_share", "uncertain_url_share",
+    "conflict_url_share",
     "relevant_traffic_share", "review_traffic_share", "irrelevant_traffic_share",
-    "uncertain_traffic_share",
+    "uncertain_traffic_share", "conflict_traffic_share",
     "url_count_covered", "sampled_count_covered", "weighted_score_covered",
     "urls_owned_elsewhere", "urls_owned_elsewhere_sampled_count",
     "children_found", "children_supported", "supported_children", "retained",
+    "retained_non_irrelevant_traffic_share", "unresolved_outside_children_traffic_share",
+    "kept_non_irrelevant_traffic", "parent_non_irrelevant_traffic",
+    "unresolved_outside_children_traffic",
     "decision_explanation", "reason_for_review",
 ]
 
 REVIEW_COLUMNS = [
-    "target", "level", "url_count", "sampled_count", "weighted_score",
+    "target", "level", "url_count", "distinct_url_count", "sampled_count", "weighted_score",
     "relevant_traffic_share", "irrelevant_traffic_share", "uncertain_traffic_share",
-    "retained", "reason_for_review", "missing_evidence", "what_to_check", "candidate_pages",
+    "conflict_url_count", "conflict_traffic_share",
+    "retained", "retained_non_irrelevant_traffic_share",
+    "unresolved_outside_children_traffic_share",
+    "reason_for_review", "missing_evidence", "what_to_check", "candidate_pages",
 ]
 
 # The limitations the report always states (plan section 15). They are facts about
@@ -72,6 +80,11 @@ ASSUMPTIONS = [
     "its URLs are attributed to it.",
     "Scores in the CSV files are rounded half up (floor(x + 0.5)); shares are written with "
     "four decimals. An empty cell means 'no data', not zero.",
+    "A REMOVE decision is a removal candidate, never an automatic change. Human approval "
+    "is required before the target list is edited.",
+    "A narrowing must retain at least the configured share of both relevant traffic and "
+    "all potentially useful traffic. Review-band or unmeasurable pages outside the "
+    "supported children stay in REVIEW rather than being silently discarded.",
     "Decisions use the **attributed** metrics (the URLs Task 1 gave the entry). Removal "
     "rows report the **covered** metrics (every URL the entry matches today), so one row's "
     "numbers all describe the same population.",
@@ -157,6 +170,7 @@ def _remove_reason(analysis: Dict, covered: Dict) -> str:
                      f"only {covered['url_count'] - owned} URL(s) lose this match")
     else:
         parts.append("all of those URLs lose this match")
+    parts.append("human approval is required before this removal is applied")
     return "; ".join(parts) + "."
 
 
@@ -165,15 +179,16 @@ def _narrow_remove_row(analysis: Dict, decision: Dict) -> Dict:
     covered = analysis["covered"]
     children = ", ".join(decision["supported_children"])
     dropped = decision["dropped_irrelevant_traffic_share"]
-    dropped_phrase = (f"drop {_pct(dropped)} of the irrelevant traffic"
-                      if dropped is not None else "there is no irrelevant traffic to drop")
+    dropped_phrase = (f"drop {_pct(dropped)} of the irrelevant traffic (measured only)"
+                      if dropped is not None else "there is no measured irrelevant traffic to drop")
     row = _remove_row(analysis, decision)
     row["reason"] = (
         f"narrow it to {children}: the supported children keep "
         f"{_pct(decision['kept_relevant_traffic_share'])} of the relevant traffic and "
         f"{dropped_phrase}; {covered['url_count']} URL(s) and {covered['sampled_count']} "
         f"sampled request(s) match this entry today (traffic-weighted score "
-        f"{_fmt_score(covered['weighted_score'])}).")
+        f"{_fmt_score(covered['weighted_score'])}); human approval is required before "
+        f"this removal is applied.")
     return row
 
 
@@ -213,24 +228,29 @@ def build_audit_rows(analyses: List[Dict]) -> List[Dict]:
             "level": analysis["level"],
             "decision": decision["decision"],
             "url_count": metrics["url_count"],
+            "distinct_url_count": metrics["distinct_url_count"],
             "sampled_count": metrics["sampled_count"],
             "weighted_score": _fmt_score(metrics["weighted_score"]),
             "relevant_count": metrics["relevant_count"],
             "review_count": metrics["review_count"],
             "irrelevant_count": metrics["irrelevant_count"],
             "uncertain_url_count": metrics["uncertain_url_count"],
+            "conflict_url_count": metrics["conflict_url_count"],
             "relevant_sampled_count": metrics["relevant_sampled_count"],
             "review_sampled_count": metrics["review_sampled_count"],
             "irrelevant_sampled_count": metrics["irrelevant_sampled_count"],
             "uncertain_sampled_count": metrics["uncertain_sampled_count"],
+            "conflict_sampled_count": metrics["conflict_sampled_count"],
             "relevant_url_share": _fmt_share(metrics["relevant_url_share"]),
             "review_url_share": _fmt_share(metrics["review_url_share"]),
             "irrelevant_url_share": _fmt_share(metrics["irrelevant_url_share"]),
             "uncertain_url_share": _fmt_share(metrics["uncertain_url_share"]),
+            "conflict_url_share": _fmt_share(metrics["conflict_url_share"]),
             "relevant_traffic_share": _fmt_share(metrics["relevant_traffic_share"]),
             "review_traffic_share": _fmt_share(metrics["review_traffic_share"]),
             "irrelevant_traffic_share": _fmt_share(metrics["irrelevant_traffic_share"]),
             "uncertain_traffic_share": _fmt_share(metrics["uncertain_traffic_share"]),
+            "conflict_traffic_share": _fmt_share(metrics["conflict_traffic_share"]),
             "url_count_covered": covered["url_count"],
             "sampled_count_covered": covered["sampled_count"],
             "weighted_score_covered": _fmt_score(covered["weighted_score"]),
@@ -240,6 +260,14 @@ def build_audit_rows(analyses: List[Dict]) -> List[Dict]:
             "children_supported": len(supported),
             "supported_children": "; ".join(supported),
             "retained": _fmt_share(decision["retained"]),
+            "retained_non_irrelevant_traffic_share": _fmt_share(
+                decision["retained_non_irrelevant_traffic_share"]),
+            "unresolved_outside_children_traffic_share": _fmt_share(
+                decision["unresolved_outside_children_traffic_share"]),
+            "kept_non_irrelevant_traffic": decision["kept_non_irrelevant_traffic"],
+            "parent_non_irrelevant_traffic": decision["parent_non_irrelevant_traffic"],
+            "unresolved_outside_children_traffic": decision[
+                "unresolved_outside_children_traffic"],
             "decision_explanation": decision["decision_reason"],
             "reason_for_review": decision["reason_for_review"],
         })
@@ -260,12 +288,19 @@ def build_review_rows(analyses: List[Dict], task2_config: Dict) -> List[Dict]:
             "target": analysis["target"],
             "level": analysis["level"],
             "url_count": metrics["url_count"],
+            "distinct_url_count": metrics["distinct_url_count"],
             "sampled_count": metrics["sampled_count"],
             "weighted_score": _fmt_score(metrics["weighted_score"]),
             "relevant_traffic_share": _fmt_share(metrics["relevant_traffic_share"]),
             "irrelevant_traffic_share": _fmt_share(metrics["irrelevant_traffic_share"]),
             "uncertain_traffic_share": _fmt_share(metrics["uncertain_traffic_share"]),
+            "conflict_url_count": metrics["conflict_url_count"],
+            "conflict_traffic_share": _fmt_share(metrics["conflict_traffic_share"]),
             "retained": _fmt_share(decision["retained"]),
+            "retained_non_irrelevant_traffic_share": _fmt_share(
+                decision["retained_non_irrelevant_traffic_share"]),
+            "unresolved_outside_children_traffic_share": _fmt_share(
+                decision["unresolved_outside_children_traffic_share"]),
             "reason_for_review": decision["reason_for_review"],
             "missing_evidence": decision["missing_evidence"],
             "what_to_check": decision["what_to_check"],
@@ -321,7 +356,7 @@ def write_task2_outputs(analyses: List[Dict], inputs: Dict, output_dir: str,
         counts[kind] = counts.get(kind, 0) + 1
 
     write_task2_report(analyses, inputs, counts, recommendation_rows, review_rows,
-                       validation, report_path, elapsed_seconds)
+                       validation, report_path)
 
     return {
         "validation": validation,
@@ -379,6 +414,7 @@ def validate_task2_outputs(output_dir: str, targets: List[str],
     rows, header = _read_csv(recommendations_path)
     if header != RECOMMENDATION_COLUMNS:
         errors.append(f"task2_recommendations.csv: wrong header {header}")
+        return {"valid": False, "errors": errors, "warnings": []}
     seen = set()
     for row in rows:
         key = (row["target"], row["action"])
@@ -400,6 +436,10 @@ def validate_task2_outputs(output_dir: str, targets: List[str],
         if row["action"] == "remove" and row["target"] not in targets:
             errors.append(f"task2_recommendations.csv: remove row for an unknown target "
                           f"{row['target']!r}")
+        if (row["action"] == "remove"
+                and "human approval" not in row["reason"].lower()):
+            errors.append(f"task2_recommendations.csv: remove row for {row['target']!r} "
+                          f"does not state that human approval is required")
         if row["action"] == "add" and row["target"] in targets:
             errors.append(f"task2_recommendations.csv: add row for a target that already "
                           f"exists {row['target']!r}")
@@ -407,6 +447,7 @@ def validate_task2_outputs(output_dir: str, targets: List[str],
     audit_rows, audit_header = _read_csv(audit_path)
     if audit_header != AUDIT_COLUMNS:
         errors.append(f"task2_target_audit.csv: wrong header {audit_header}")
+        return {"valid": False, "errors": errors, "warnings": []}
     audited = [row["target"] for row in audit_rows]
     if len(audited) != len(set(audited)):
         errors.append("task2_target_audit.csv: duplicate target rows")
@@ -419,9 +460,40 @@ def validate_task2_outputs(output_dir: str, targets: List[str],
         if row["level"] not in VALID_LEVELS:
             errors.append(f"task2_target_audit.csv: invalid level {row['level']!r}")
 
+    # A narrowing is one atomic change: remove the parent and add every
+    # supported child. A parent removal without its replacement rows is never
+    # a valid Task 2 output.
+    expected_removes = {
+        row["target"] for row in audit_rows
+        if row["decision"] in ("REMOVE", "NARROW")
+    }
+    expected_adds = {
+        child.strip()
+        for row in audit_rows if row["decision"] == "NARROW"
+        for child in (row.get("supported_children") or "").split(";")
+        if child.strip()
+    }
+    actual_removes = {row["target"] for row in rows if row["action"] == "remove"}
+    actual_adds = {row["target"] for row in rows if row["action"] == "add"}
+    if actual_removes != expected_removes:
+        errors.append(
+            "task2_recommendations.csv: remove rows do not match REMOVE/NARROW audit "
+            f"decisions ({sorted(actual_removes)} vs {sorted(expected_removes)})")
+    if actual_adds != expected_adds:
+        errors.append(
+            "task2_recommendations.csv: add rows do not match every supported child "
+            f"of NARROW decisions ({sorted(actual_adds)} vs {sorted(expected_adds)})")
+    for row in audit_rows:
+        if row["decision"] == "NARROW" and not (
+                row.get("supported_children") or "").strip():
+            errors.append(
+                f"task2_target_audit.csv: NARROW target {row['target']!r} has no "
+                "supported child")
+
     review_rows, review_header = _read_csv(review_path)
     if review_header != REVIEW_COLUMNS:
         errors.append(f"task2_review_queue.csv: wrong header {review_header}")
+        return {"valid": False, "errors": errors, "warnings": []}
     for row in review_rows:
         if not row["reason_for_review"].strip():
             errors.append(f"task2_review_queue.csv: empty reason for {row['target']!r}")
@@ -439,8 +511,7 @@ def validate_task2_outputs(output_dir: str, targets: List[str],
 # --------------------------------------------------------------------------------------
 def write_task2_report(analyses: List[Dict], inputs: Dict, counts: Dict,
                        recommendation_rows: List[Dict], review_rows: List[Dict],
-                       validation: Dict, path: str,
-                       elapsed_seconds: Optional[float] = None) -> None:
+                       validation: Dict, path: str) -> None:
     """
     Write task2_report.md: what the run found, and what it cannot tell us.
 
@@ -452,7 +523,8 @@ def write_task2_report(analyses: List[Dict], inputs: Dict, counts: Dict,
     removals = [a for a in analyses if a["decision"]["decision"] == "REMOVE"]
     narrowings = [a for a in analyses if a["decision"]["decision"] == "NARROW"]
     keeps = [a for a in analyses if a["decision"]["decision"] == "KEEP"]
-    single_url_removals = [a for a in removals if a["covered"]["url_count"] == 1]
+    single_url_removals = [a for a in removals
+                           if a["metrics"]["distinct_url_count"] < 2]
     uncertain_targets = [a for a in analyses if a["metrics"]["uncertain_url_count"]]
     candidate_targets = [a for a in analyses if a["decision"]["candidate_pages"]]
     crawl_status_counts = _crawl_status_counts(inputs)
@@ -482,8 +554,6 @@ def write_task2_report(analyses: List[Dict], inputs: Dict, counts: Dict,
                  ("audit records used", stats["audit_records_used"]),
                  ("audit records ignored (not match-log URLs)", stats["audit_records_ignored"]),
                  ("audit trail found", "yes" if stats["audit_present"] else "no")]
-    if elapsed_seconds is not None:
-        read_rows.append(("task 2 runtime", f"{elapsed_seconds:.2f} s"))
     for name, value in read_rows:
         add(f"- {name}: {value}")
     add("")
@@ -496,14 +566,18 @@ def write_task2_report(analyses: List[Dict], inputs: Dict, counts: Dict,
     add(f"Target-list entries that are mostly relevant and are kept whole: {len(keeps)}.")
     add("")
 
-    add("## Removals")
+    add("## Removal candidates")
+    add("")
+    add("Every REMOVE row is a candidate for human review. The pipeline never edits the "
+        "target list, and no removal is applied without explicit human approval.")
     add("")
     if removals:
         table(["target", "level", "covered URLs", "covered requests", "owned elsewhere",
-               "attributed URLs", "attributed requests", "score"],
+               "attributed URLs", "attributed distinct URLs", "attributed requests", "score"],
               [(a["target"], a["level"], a["covered"]["url_count"],
                 a["covered"]["sampled_count"], a["covered"]["urls_owned_elsewhere"],
-                a["metrics"]["url_count"], a["metrics"]["sampled_count"],
+                a["metrics"]["url_count"], a["metrics"]["distinct_url_count"],
+                a["metrics"]["sampled_count"],
                 _fmt_score(a["covered"]["weighted_score"]))
                for a in sorted(removals, key=lambda a: -a["covered"]["sampled_count"])])
         add("`covered` = every URL the entry matches today. `owned elsewhere` = covered URLs "
@@ -517,20 +591,18 @@ def write_task2_report(analyses: List[Dict], inputs: Dict, counts: Dict,
     add("### Single-URL evidence")
     add("")
     if single_url_removals:
-        add(f"{len(single_url_removals)} of the {len(removals)} removal recommendations rest "
-            f"on a single observed URL:")
+        add(f"{len(single_url_removals)} removal recommendation(s) have only one covered URL; "
+            "this must not happen because removal also requires at least two distinct "
+            "measured URLs:")
         for analysis in sorted(single_url_removals,
                                key=lambda a: -a["covered"]["sampled_count"]):
             covered = analysis["covered"]
             add(f"- {analysis['target']}: {covered['url_count']} URL, "
                 f"{covered['sampled_count']} sampled request(s), score "
                 f"{_fmt_score(covered['weighted_score'])}")
-        add("")
-        add("That is thin evidence: the logs hold only the top pages by volume, so one "
-            "observed URL does not mean the entry brings only that page. These rows should "
-            "be confirmed before the target list is changed.")
     else:
-        add("Every removal recommendation rests on more than one observed URL.")
+        add("No removal recommendation rests on one observed URL. The rule requires at "
+            "least two distinct measured URLs, in production and in sample/test mode.")
     add("")
 
     add("## Narrowing")
@@ -592,11 +664,15 @@ def write_task2_report(analyses: List[Dict], inputs: Dict, counts: Dict,
     add("## Thresholds used")
     add("")
     add("All thresholds come from `config/campaign.yaml` under `task2:`. They are "
-        "**unvalidated placeholders**: they were scaled to the size of the supplied logs, "
-        "not fitted to labels. No labelled data exists, so no accuracy is claimed.")
+        "**unvalidated placeholders**, not fitted to labels. Production defaults require "
+        "repeated evidence (5 URLs, 5 distinct URLs, and 100 sampled requests); the "
+        "supplied sample is smaller, so it cannot exercise production removal decisions. "
+        "No labelled data exists, so no accuracy is claimed.")
     add("")
     threshold_rows = [(name, task2_config[name]) for name in
-                      ("relevant_score_min", "review_score_min", "min_urls", "min_sampled_count")]
+                      ("relevant_score_min", "review_score_min", "min_urls",
+                       "min_distinct_urls", "min_sampled_count")
+                      if name in task2_config]
     for section in ("remove", "keep", "child_section"):
         threshold_rows += [(f"{section}.{name}", value)
                            for name, value in sorted(task2_config[section].items())]

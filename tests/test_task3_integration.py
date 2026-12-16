@@ -17,6 +17,7 @@ import pytest
 import yaml
 
 import main
+from stage_provenance import TASK1_CRITICAL_OUTPUTS, write_stage_manifest
 from task3_match_mining import (build_url_records, get_task3_config, load_task3_inputs,
                                 run_task3, validate_task3_config)
 from task3_outputs import (CANDIDATE_COLUMNS, RECOMMENDATION_COLUMNS, REVIEW_COLUMNS,
@@ -94,6 +95,18 @@ def build_project(tmp_path, miss_rows, scored_rows=None, audit_records=None,
         audit_records = [audit_record(url) for url, _ in miss_rows]
     if write_audit_file:
         write_audit(out / "audit.jsonl", audit_records)
+        # Complete the Task 1 provenance fixture.
+        (out / "data_profile.md").write_text("# fixture\n", encoding="utf-8")
+        (out / "input_validation.json").write_text('{"valid": true}\n', encoding="utf-8")
+        (out / "crawl_report.json").write_text('{}\n', encoding="utf-8")
+        (out / "evaluation_report.json").write_text(
+            '{"runtimes_seconds": {}}\n', encoding="utf-8")
+        (out / "review_sample.csv").write_text("url,score\n", encoding="utf-8")
+        write_csv(out / "task1_recommendations.csv", RECOMMENDATION_COLUMNS, [])
+        (out / "task1_recommendation_report.md").write_text(
+            "# fixture\n", encoding="utf-8")
+        write_stage_manifest(str(out), "task1", load_config(), str(data),
+                             TASK1_CRITICAL_OUTPUTS)
     return data, out
 
 
@@ -324,6 +337,12 @@ class TestRunTask3:
         assert "new.com" in targets
         assert targets["new.com"]["level"] == "site"
 
+    def test_the_run_writes_a_freshness_manifest(self, tmp_path):
+        data, out = simple_project(tmp_path)
+        result = run_task3(str(data), str(out), load_config())
+        assert result["validation"]["valid"], result["validation"]["errors"]
+        assert (out / "task3_manifest.json").exists()
+
     def test_the_recommendation_rows_use_the_assignment_schema(self, tmp_path):
         data, out = simple_project(tmp_path)
         run_task3(str(data), str(out), load_config())
@@ -373,6 +392,25 @@ class TestRunTask3:
         assert "Assumptions and limitations" in report
         assert "unvalidated placeholders" in report
         assert "miss-log URLs: 4" in report
+
+    def test_recommendation_metrics_must_match_audit_evidence(self, tmp_path):
+        data, out = simple_project(tmp_path)
+        run_task3(str(data), str(out), load_config())
+        path = out / "task3_recommendations.csv"
+        rows, header = read_csv(path)
+        rows[0]["sampled_count"] = str(int(rows[0]["sampled_count"]) + 1)
+        write_csv(path, header,
+                  [[row[column] for column in header] for row in rows])
+
+        inputs = load_task3_inputs(str(data), str(out), load_config())
+        from matcher import TargetMatcher
+        matcher = TargetMatcher(str(data / "target_list.csv"))
+        validation = validate_task3_outputs(
+            str(out), inputs["target_list"], inputs["miss_urls"], matcher)
+
+        assert not validation["valid"]
+        assert any("metrics do not match" in error
+                   for error in validation["errors"])
 
     def test_the_report_does_not_claim_accuracy(self, tmp_path):
         data, out = simple_project(tmp_path)

@@ -1,0 +1,2 @@
+# Keep text artifacts byte-stable across platforms. Stage manifests hash these files.
+* text=auto eol=lf

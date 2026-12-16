@@ -14,13 +14,21 @@ positive_phrases:
     weight: 60
     phrases:
       - "new construction"
+      - "builder warranty"
       - "floor plan"
       - "model home"
       - "home buyer"
+      - "homebuyer"
       - "first time home buyer"
+      - "first time buyer"
+      - "first home checklist"
       - "mortgage rate"
       - "home loan"
       - "pre approval"
+      - "preapproval"
+      - "pre-approval"
+      - "mortgage prequalification"
+      - "fixed vs adjustable"
       - "down payment"
       - "closing cost"
       - "new home community"
@@ -38,9 +46,18 @@ positive_phrases:
     weight: 35
     phrases:
       - "home design"
+      - "homeowner"
+      - "housing affordability"
       - "kitchen remodel"
       - "bathroom remodel"
       - "home renovation"
+      - "outdoor kitchen"
+      - "landscape design"
+      - "patio remodel"
+      - "deck remodel"
+      - "basement remodel"
+      - "addition remodel"
+      - "whole house remodel"
       - "outdoor living"
       - "landscaping"
       - "patio design"
@@ -76,7 +93,6 @@ positive_phrases:
       - "curb appeal"
       - "smart home"
       - "energy efficient"
-      - "warranty"
       - "home maintenance"
       - "seasonal maintenance"
 
@@ -147,14 +163,22 @@ positive_overrides:
 # ============================================================
 prototypes:
   positive:
-    - "This page helps people buy a newly built home with floor plans pricing and financing"
-    - "This page shows new construction homes for sale in master planned communities"
-    - "This page explains mortgage options and financing for new home buyers"
-    - "This page provides a guide to the home buying process for first time buyers"
-    - "This page features kitchen and bathroom renovation ideas for homeowners"
-    - "This page covers outdoor living spaces landscaping and backyard design"
-    - "This page offers neighborhood guides and relocation information for home buyers"
-    - "This page discusses housing market trends and new home pricing"
+    - text: "This page helps people buy a newly built home with floor plans pricing and financing"
+      topic: "New construction"
+    - text: "This page shows new construction homes for sale in master planned communities"
+      topic: "New construction"
+    - text: "This page explains mortgage options and financing for new home buyers"
+      topic: "Mortgage"
+    - text: "This page provides a guide to the home buying process for first time buyers"
+      topic: "Home buying"
+    - text: "This page features kitchen and bathroom renovation ideas for homeowners"
+      topic: "Home improvement"
+    - text: "This page covers outdoor living spaces landscaping and backyard design"
+      topic: "Home improvement"
+    - text: "This page offers neighborhood guides and relocation information for home buyers"
+      topic: "Home buying"
+    - text: "This page discusses housing market trends and new home pricing"
+      topic: "Housing market"
   negative:
     - "This page contains a cooking recipe with ingredients and instructions"
     - "This page is a gift guide or shopping roundup with product recommendations"
@@ -170,7 +194,10 @@ prototypes:
 # SCORING WEIGHTS AND THRESHOLDS (PLACEHOLDERS)
 # ============================================================
 scoring:
-  # Fusion weights
+  # Fusion method: weighted (A), noisy_or (B), confidence_aware_weighted (C),
+  # or logistic (D; requires explicit reviewed labels). No labels exist, so the
+  # conservative weighted method is the production default.
+  fusion_method: weighted
   w_sem: 0.6
   w_lex: 0.4
   
@@ -215,6 +242,7 @@ crawl:
   max_requests_per_second_per_domain: 1
   request_timeout_seconds: 15
   max_redirects: 5
+  robots_cache_ttl_seconds: 86400
   
   # User agent
   user_agent: "AtomicAds-RelevanceBot/1.0 (+https://atomicads.ai/bot)"
@@ -389,30 +417,40 @@ recommendations:
 # TASK 2 - MATCH AUDIT
 # Every threshold the match-audit engine uses.
 # Change a number here to change the engine - no code edit needed.
-# These are placeholders: they are scaled to the size of the
-# supplied logs (at most 3 URLs per target), not validated
-# against labels - no labelled data exists.
+# These are placeholders, not validated against labels - no labelled
+# data exists. Production thresholds require repeated evidence; use
+# config/campaign.sample.yaml only for the supplied small sample/tests.
 # ============================================================
 task2:
   # Score bands (fall back to the scoring block above when not set here)
   relevant_score_min: 70
   review_score_min: 40
 
-  # Minimum evidence before a target is judged at all
-  min_urls: 3
-  min_sampled_count: 50
+  # Minimum evidence before a target is judged at all. A single URL or a
+  # single low-scoring observation can never justify removal.
+  min_urls: 5
+  min_distinct_urls: 5
+  min_sampled_count: 100
 
-  # REMOVE - the entry brings mostly irrelevant traffic
+  # REMOVE candidate - the entry brings mostly irrelevant traffic.
+  # The output is a recommendation only; a human must approve the change.
+  remove_requires_human_approval: true
   remove:
     min_irrelevant_traffic_share: 0.70
     max_relevant_traffic_share: 0.20
+    max_relevant_url_share: 0.20
     max_uncertain_traffic_share: 0.30
+    max_uncertain_url_share: 0.30
 
   # KEEP - the entry brings mostly relevant traffic
   keep:
     min_relevant_traffic_share: 0.70
 
-  # Supported child section - a section a target may be narrowed down to
+  # Supported child section - a section a target may be narrowed down to.
+  # Two distinct measured URLs are an absolute floor. A narrowing must keep
+  # at least this share of both relevant traffic and all non-irrelevant
+  # (potentially useful) traffic; unresolved traffic outside children is also
+  # capped by max_uncertain_traffic_share.
   child_section:
     min_urls: 2
     min_sampled_count: 50

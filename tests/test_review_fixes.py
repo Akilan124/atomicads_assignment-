@@ -3,6 +3,7 @@ Regression tests for the code-review fixes. Each test pins a bug that existed be
 """
 import csv
 import tempfile
+import time
 from pathlib import Path
 from urllib.robotparser import RobotFileParser
 
@@ -133,9 +134,10 @@ class TestCrawlerFixes:
         rc = RobotsCache(tmp_path)
         rp = RobotFileParser()
         rp.parse(["User-agent: *", "Disallow: /private"])
-        rc.parsers["example.com"] = rp
-        assert rc.can_fetch("example.com", "https://example.com/private/x") is False
-        assert rc.can_fetch("example.com", "https://example.com/public/x") is True
+        rc.parsers["https://example.com"] = rp
+        rc.loaded_at["https://example.com"] = time.time()
+        assert rc.can_fetch("https://example.com/private/x") is False
+        assert rc.can_fetch("https://example.com/public/x") is True
 
     def test_rate_limit_interval_is_inverse_of_rate(self, tmp_path):
         crawler = Crawler({"crawl": {"max_requests_per_second_per_domain": 0.5}}, str(tmp_path))

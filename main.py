@@ -1,6 +1,8 @@
 """
-Main pipeline for Task 1: URL-First Contextual Relevance Scoring.
-Runs the build order of Section 0.5 end to end:
+Complete AtomicAds pipeline: Task 1 scoring, Task 2 audit, Task 3 mining,
+and final recommendation integration.
+
+Task 1 runs the build order of Section 0.5 end to end:
   0 profile data -> 1 parse URLs -> 2 match targets (+ data check) -> 3 score URLs
   -> 6 crawl uncertain/opaque URLs -> 7 write outputs, validate, evaluate.
 (Lexicon, embedding, fusion and caps are built and tested as separate stages, but run as one
@@ -18,7 +20,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Dict, List, Tuple
 
-import yaml
+from config_loader import load_config as _load_config
 
 from url_features import URLParser, URLFeatures, DEFAULT_CONFIG_PATH
 from matcher import TargetMatcher, MatchResult, check_logs_against_targets
@@ -28,13 +30,16 @@ from outputs import (build_reason, write_scored_matches, write_scored_misses, wr
                      write_crawl_report, validate_outputs, audit_to_dict)
 from evaluation import (generate_evaluation_report, load_scores, load_audits,
                         export_review_sample, domain_variant_comparison)
-from recommendation_data import load_recommendation_inputs
-from recommendations import RecommendationEngine
-from recommendation_outputs import (write_recommendations_csv, validate_recommendations,
-                                    write_recommendation_report)
-from task2_match_audit import run_task2
-from task3_match_mining import run_task3
-from final_integration import run_final_integration
+from legacy.recommendation_data import load_recommendation_inputs
+from legacy.recommendations import RecommendationEngine
+from legacy.recommendation_outputs import (write_recommendations_csv, validate_recommendations,
+                                           write_recommendation_report)
+from task2_match_audit import clear_task2_outputs, run_task2
+from task3_match_mining import clear_task3_outputs, run_task3
+from final_integration import prepare_final_output, run_final_integration
+from input_validation import validate_input_files, write_validation_report
+from stage_provenance import (TASK1_CRITICAL_OUTPUTS, clear_stage_manifest,
+                              write_stage_manifest)
 
 TIMINGS: Dict[str, float] = {}
 
@@ -48,8 +53,33 @@ def stage(name: str):
 
 
 def load_config(config_path: str) -> dict:
-    with open(config_path, "r") as f:
-        return yaml.safe_load(f)
+    return _load_config(config_path)
+
+
+def validate_pipeline_inputs(data_dir: str, output_dir: str,
+                             write_report: bool = True) -> Dict:
+    """Validate source inputs, optionally save the report, and stop on errors."""
+    result = validate_input_files(data_dir)
+    if write_report:
+        write_validation_report(result, output_dir)
+    for warning in result["warnings"]:
+        print(f"  WARNING: {warning}")
+    for error in result["errors"]:
+        print(f"  ERROR: {error}")
+    print(f"  input validation: {'PASS' if result['valid'] else 'FAIL'}")
+    if not result["valid"]:
+        raise SystemExit(1)
+    return result
+
+
+def clear_stale_final_output(output_dir: str) -> None:
+    """Remove final artifacts before a refresh so an interrupted run cannot look current."""
+    prepare_final_output(output_dir)
+
+
+def clear_task1_manifest(output_dir: str) -> None:
+    """Remove Task 1 provenance before any Task 1 refresh begins."""
+    clear_stage_manifest(output_dir, "task1")
 
 
 def _read_csv(path: str) -> List[Dict]:
@@ -91,7 +121,8 @@ def step0_profile_data(match_log: List[Dict], miss_log: List[Dict],
         "duplicate_url_rows": len(all_urls) - len(set(all_urls)),
         "url_in_both_logs": len({r["url"] for r in match_log} & {r["url"] for r in miss_log}),
         "url_checks": {
-            "has_scheme": sum(u.startswith(("http://", "https://")) for u in all_urls),
+            "has_scheme": sum(u.lower().startswith(("http://", "https://"))
+                             for u in all_urls),
             "has_www": sum(u.startswith("www.") for u in all_urls),
             "has_query": sum("?" in u for u in all_urls),
             "has_fragment": sum("#" in u for u in all_urls),
@@ -275,8 +306,9 @@ def step8_recommendations(data_dir: str, output_dir: str, config: dict,
     Reuses the scored outputs, the audit trail and the original logs. No new
     network requests are made.
 
-    Writes `recommendations.csv` and `recommendation_report.md`, then checks the
-    written file against the raw inputs.
+    Writes `task1_recommendations.csv` and `task1_recommendation_report.md`, then
+    checks the written file against the raw inputs. The legacy Task 1 engine
+    cannot overwrite the assignment's final `recommendations.csv`.
     """
     print("=== Step 8: Recommendations ===")
 
@@ -291,8 +323,8 @@ def step8_recommendations(data_dir: str, output_dir: str, config: dict,
     engine = RecommendationEngine(config, matcher, inputs)
     recommendations = engine.generate_recommendations()
 
-    csv_path = str(Path(output_dir) / "recommendations.csv")
-    report_path = str(Path(output_dir) / "recommendation_report.md")
+    csv_path = str(Path(output_dir) / "task1_recommendations.csv")
+    report_path = str(Path(output_dir) / "task1_recommendation_report.md")
 
     write_recommendations_csv(recommendations, csv_path)
     support = {r.target: r.supporting_urls for r in recommendations}
@@ -352,7 +384,10 @@ def run_task2_only(data_dir: str = "data", output_dir: str = "outputs",
     Task 1 did not write correctly. No scoring, no crawling, no model.
     """
     print(f"Task 2 only | data: {data_dir} | output: {output_dir}")
+    clear_task2_outputs(output_dir)
+    clear_stale_final_output(output_dir)
     config = load_config(config_path)
+    validate_pipeline_inputs(data_dir, output_dir, write_report=False)
 
     # 1. the Task 1 outputs must exist and must be valid
     scored_matches = Path(output_dir) / "scored_matches.csv"
@@ -418,8 +453,8 @@ def step11_finalize(data_dir: str, output_dir: str, config: dict) -> Dict:
     """Step 11: write the final `recommendations.csv`.
 
     Task 2 contributes the REMOVE rows, Task 3 contributes the ADD rows.
-    Task 1's own recommendation file is preserved byte for byte as
-    `task1_recommendations.csv` first.
+    Task 1's legacy diagnostic recommendations remain separate in
+    `task1_recommendations.csv` and cannot overwrite this final file.
     """
     print("=== Step 11: Final Recommendations ===")
     result = run_final_integration(data_dir, output_dir, config)
@@ -444,7 +479,10 @@ def run_task3_only(data_dir: str = "data", output_dir: str = "outputs",
                    config_path: str = DEFAULT_CONFIG_PATH) -> Dict:
     """Run Task 3 alone, on the Task 1 outputs that are already on disk."""
     print(f"Task 3 only | data: {data_dir} | output: {output_dir}")
+    clear_task3_outputs(output_dir)
+    clear_stale_final_output(output_dir)
     config = load_config(config_path)
+    validate_pipeline_inputs(data_dir, output_dir, write_report=False)
 
     scored_matches = Path(output_dir) / "scored_matches.csv"
     scored_misses = Path(output_dir) / "scored_misses.csv"
@@ -471,8 +509,16 @@ def run_task3_only(data_dir: str = "data", output_dir: str = "outputs",
 def run_pipeline(data_dir: str = "data", output_dir: str = "outputs",
                  config_path: str = DEFAULT_CONFIG_PATH, cache_dir: str = "cache"):
     print(f"Task 1 pipeline | data: {data_dir} | output: {output_dir}")
+    # Invalidate every downstream artifact before loading configuration or
+    # reading inputs. A failed or interrupted refresh must never leave an old
+    # stage file or final recommendation looking current.
+    clear_stale_final_output(output_dir)
+    clear_task1_manifest(output_dir)
+    clear_task2_outputs(output_dir)
+    clear_task3_outputs(output_dir)
     config = load_config(config_path)
 
+    validate_pipeline_inputs(data_dir, output_dir)
     match_log, miss_log = load_logs(f"{data_dir}/match_log.csv", f"{data_dir}/miss_log.csv")
     target_list = load_target_list(f"{data_dir}/target_list.csv")
     all_logs = match_log + miss_log
@@ -500,17 +546,31 @@ def run_pipeline(data_dir: str = "data", output_dir: str = "outputs",
     with stage("step8_recommendations"):
         results.update(step8_recommendations(data_dir, output_dir, config, matcher))
 
-    # Task 2 runs only after Task 1's own validation passed. It reads Task 1's
-    # output files and writes four new files; no Task 1 file is touched.
-    if results["validation"]["valid"]:
+    # Certify Task 1 only after every Task 1 artifact and diagnostic validated.
+    # Downstream stages consume this manifest, so a failed or changed Task 1
+    # run cannot be relabeled as current by rerunning only Task 2 or Task 3.
+    task1_ready = (results["validation"]["valid"]
+                   and results["recommendation_validation"]["valid"])
+    if task1_ready:
+        try:
+            write_stage_manifest(output_dir, "task1", config, data_dir,
+                                 TASK1_CRITICAL_OUTPUTS)
+        except (OSError, FileNotFoundError) as exc:
+            task1_ready = False
+            print(f"  Task 1 provenance: FAIL: {exc}")
+    results["task1_provenance_valid"] = task1_ready
+
+    # Task 2 runs only after Task 1's own validation and provenance passed. It
+    # reads Task 1's output files and writes four new files; no Task 1 file is touched.
+    if task1_ready:
         results["task2"] = step9_match_audit(data_dir, output_dir, config)
     else:
-        print("Task 1 validation failed: Task 2 does not start.")
+        print("Task 1 validation/provenance failed: Task 2 does not start.")
         results["task2"] = {
             "ran": False,
-            "validation": {"valid": False, "errors": ["Task 1 validation failed"],
+            "validation": {"valid": False, "errors": ["Task 1 validation or provenance failed"],
                            "warnings": []},
-            "input_validation": {"valid": False, "errors": ["Task 1 validation failed"],
+            "input_validation": {"valid": False, "errors": ["Task 1 validation or provenance failed"],
                                  "warnings": []},
             "decision_counts": {},
             "targets_evaluated": 0,
@@ -520,22 +580,92 @@ def run_pipeline(data_dir: str = "data", output_dir: str = "outputs",
             "files": [],
         }
 
+    # Task 3 and final integration are part of the intended default pipeline.
+    # Finalization requires fresh, valid Task 2 AND Task 3 outputs plus a valid
+    # Task 1 recommendation stage. Without these gates, a failed stage could
+    # leave or reuse downstream rows that look like a current final answer.
+    if task1_ready:
+        results["task3"] = step10_miss_mining(data_dir, output_dir, config)
+        task2_ready = (results["task2"].get("ran")
+                       and results["task2"]["validation"]["valid"])
+        task3_ready = (results["task3"].get("ran")
+                       and results["task3"]["validation"]["valid"])
+        recommendation_ready = results["recommendation_validation"]["valid"]
+        if task2_ready and task3_ready and recommendation_ready:
+            results["final"] = step11_finalize(data_dir, output_dir, config)
+        else:
+            if not task2_ready:
+                failed_stage = "Task 2"
+            elif not task3_ready:
+                failed_stage = "Task 3"
+            else:
+                failed_stage = "Task 1 recommendations"
+            results["final"] = {
+                "ran": False,
+                "validation": {"valid": False,
+                               "errors": [f"{failed_stage} validation failed"],
+                               "warnings": []},
+                "rows": [], "files": [],
+            }
+    else:
+        results["task3"] = {
+            "ran": False,
+            "validation": {"valid": False, "errors": ["Task 1 validation or provenance failed"],
+                           "warnings": []},
+            "input_validation": {"valid": False, "errors": ["Task 1 validation or provenance failed"],
+                                 "warnings": []},
+            "status_counts": {}, "candidate_count": 0, "recommendation_count": 0,
+            "review_count": 0, "audit_rows": 0, "files": [],
+        }
+        results["final"] = {
+            "ran": False,
+            "validation": {"valid": False, "errors": ["Task 1 validation or provenance failed"],
+                           "warnings": []},
+            "rows": [], "files": [],
+        }
+
+    # A failed run must not leave a previous final file looking current.
+    if not results["final"].get("validation", {}).get("valid", False):
+        stale_final = Path(output_dir) / "recommendations.csv"
+        if stale_final.exists():
+            stale_final.unlink()
+
     # Measured facts only: runtimes, matcher data check, crawl counts, validation result
     recommendation_counts = Counter(r.action for r in results["recommendations"])
     run_report = {"timings_seconds": TIMINGS, "matcher_data_check": matcher_check,
                   "crawl_status_counts": crawl_report["status_counts"],
                   "validation_passed": results["validation"]["valid"],
                   "recommendation_action_counts": dict(recommendation_counts),
-                  "recommendation_validation_passed": results["recommendation_validation"]["valid"]}
+                  "recommendation_validation_passed": results["recommendation_validation"]["valid"],
+                  "task1_provenance_valid": results.get("task1_provenance_valid", False),
+                  "task2_validation_passed": results["task2"].get("validation", {}).get("valid", False),
+                  "task3_validation_passed": results["task3"].get("validation", {}).get("valid", False),
+                  "final_validation_passed": results["final"].get("validation", {}).get("valid", False),
+                  "task2_decision_counts": results["task2"].get("decision_counts", {}),
+                  "task3_status_counts": results["task3"].get("status_counts", {}),
+                  "final_action_counts": results["final"].get("counts", {})}
     (Path(output_dir) / "run_report.json").write_text(json.dumps(run_report, indent=2))
     print(f"Done. Timings (s): {TIMINGS}")
     return results
 
 
+def pipeline_succeeded(results: Dict) -> bool:
+    """True only when every required stage produced valid current outputs."""
+    stages = (
+        results.get("validation", {}).get("valid", False),
+        results.get("recommendation_validation", {}).get("valid", False),
+        results.get("task1_provenance_valid", False),
+        results.get("task2", {}).get("validation", {}).get("valid", False),
+        results.get("task3", {}).get("validation", {}).get("valid", False),
+        results.get("final", {}).get("validation", {}).get("valid", False),
+    )
+    return all(stages)
+
+
 def main(argv=None) -> int:
     """The command line entry point. Returns the exit code."""
     import argparse
-    ap = argparse.ArgumentParser(description="Task 1 Relevance Scoring Pipeline")
+    ap = argparse.ArgumentParser(description="AtomicAds relevance scoring and recommendation pipeline")
     ap.add_argument("--data-dir", default="data", help="Directory with the three input CSVs")
     ap.add_argument("--output-dir", default="outputs", help="Output directory")
     ap.add_argument("--config", default=DEFAULT_CONFIG_PATH, help="Config file")
@@ -552,16 +682,19 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
 
     if args.all:
-        config = load_config(args.config)
-        results = run_pipeline(args.data_dir, args.output_dir, args.config, args.cache_dir)
-        results["task3"] = step10_miss_mining(args.data_dir, args.output_dir, config)
-        results["final"] = step11_finalize(args.data_dir, args.output_dir, config)
+        result = run_pipeline(args.data_dir, args.output_dir, args.config, args.cache_dir)
         print(f"Done. Timings (s): {TIMINGS}")
+        if not pipeline_succeeded(result):
+            return 1
     elif args.task2_only:
         run_task2_only(args.data_dir, args.output_dir, args.config)
     elif args.task3_only:
         run_task3_only(args.data_dir, args.output_dir, args.config)
     elif args.finalize_only:
+        # Invalidate the consumable final file before configuration loading. A
+        # missing or invalid config must not leave an older final file looking
+        # like the result of this command.
+        clear_stale_final_output(args.output_dir)
         config = load_config(args.config)
         result = step11_finalize(args.data_dir, args.output_dir, config)
         if not result["validation"]["valid"]:
@@ -570,7 +703,9 @@ def main(argv=None) -> int:
         m, x = load_logs(f"{args.data_dir}/match_log.csv", f"{args.data_dir}/miss_log.csv")
         step0_profile_data(m, x, load_target_list(f"{args.data_dir}/target_list.csv"), args.output_dir)
     else:
-        run_pipeline(args.data_dir, args.output_dir, args.config, args.cache_dir)
+        result = run_pipeline(args.data_dir, args.output_dir, args.config, args.cache_dir)
+        if not pipeline_succeeded(result):
+            return 1
     return 0
 
 

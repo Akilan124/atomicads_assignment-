@@ -101,6 +101,12 @@ class TestMatcherRequiredTests:
         assert result.matched == True
         assert result.matched_target == "example.com/real-estate"
 
+    def test_uppercase_scheme_is_normalized(self, matcher):
+        """HTTP(S) scheme case does not change matching."""
+        result = matcher.match("HTTPS://WWW.EXAMPLE.COM/real-estate")
+        assert result.matched is True
+        assert result.matched_target == "example.com/real-estate"
+
     def test_host_case_differences(self, matcher):
         """Host case differences."""
         result = matcher.match("EXAMPLE.COM/real-estate")

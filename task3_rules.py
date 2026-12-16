@@ -66,9 +66,102 @@ def group_records(records: List[Dict], key_of) -> Dict[str, List[Dict]]:
     return groups
 
 
-def group_metrics(records: List[Dict]) -> Dict:
-    """The numbers of one group: the same metrics Task 2 uses for a target."""
-    return aggregate_records(records)
+def normalized_record_groups(records: List[Dict], matcher) -> Dict[str, List[Dict]]:
+    """Group raw miss rows by their normalized URL."""
+    return group_records(records, lambda url: matcher.normalize(url))
+
+
+def merge_normalized_records(records: List[Dict], matcher) -> List[Dict]:
+    """Merge raw spellings of one normalized URL into one decision record.
+
+    Any uncertain or conflicting alias makes the whole logical page uncertain.
+    Different score bands also count as conflicting evidence. This prevents one
+    spelling from receiving ADD while another spelling of the same page is
+    still in REVIEW. Alias traffic is summed once, and the logical score is
+    the traffic-weighted mean of all alias scores. Aliases remain listed for
+    exact-once audit coverage.
+
+    The normalized URL, sorted aliases, traffic, and score do not depend on
+    input order.
+    """
+    merged: List[Dict] = []
+    groups = normalized_record_groups(records, matcher)
+    for normalized in sorted(groups):
+        aliases = sorted(groups[normalized], key=lambda record: record["url"])
+        first = aliases[0]
+        logical = dict(first)
+        bands = {record.get("band") for record in aliases}
+        uncertain = any(bool(record.get("uncertain")) for record in aliases)
+        conflicting = any(bool(record.get("review_required")) for record in aliases)
+        if len(bands) > 1:
+            conflicting = True
+
+        traffic = sum(int(record.get("sampled_count", 0)) for record in aliases)
+        weighted_numerator = sum(
+            int(record.get("score", 0)) * int(record.get("sampled_count", 0))
+            for record in aliases
+        )
+        if traffic:
+            score = weighted_numerator / traffic
+        else:
+            # Traffic cannot weigh a zero-traffic alias. Use its plain mean so
+            # the result remains deterministic instead of favoring input order.
+            score = sum(int(record.get("score", 0)) for record in aliases) / len(aliases)
+
+        uncertain_aliases = [record for record in aliases if record.get("uncertain")]
+        logical.update({
+            "url": normalized,
+            "normalized_url": normalized,
+            "aliases": [record["url"] for record in aliases],
+            "alias_records": aliases,
+            "score": score,
+            "sampled_count": traffic,
+            "uncertain": uncertain,
+            "review_required": conflicting,
+            "band": (first.get("band") if len(bands) == 1 else "review"),
+            "crawl_status": (uncertain_aliases[0].get("crawl_status")
+                             if uncertain_aliases else first.get("crawl_status")),
+            "scored_from": ("crawl" if any(
+                record.get("scored_from") == "crawl" for record in aliases)
+                else first.get("scored_from", "url")),
+            "is_opaque": any(bool(record.get("is_opaque")) for record in aliases),
+        })
+        merged.append(logical)
+    return merged
+
+
+def group_metrics(records: List[Dict], matcher=None) -> Dict:
+    """The numbers of one group, including certainty-aware relevance evidence.
+
+    Supporting-page counts are distinct normalized URLs when a matcher is
+    supplied. Two spellings of one page must not satisfy the two-page floor
+    for a site or section.
+    """
+    metrics = aggregate_records(records)
+    certain_records = [
+        record for record in records
+        if record["band"] == "relevant" and not record["uncertain"]
+        and not record.get("review_required", False)
+    ]
+    certain_by_page = {}
+    for record in certain_records:
+        key = (matcher.normalize(record["url"]) if matcher is not None
+               else record["url"])
+        certain_by_page.setdefault(key, record)
+    certain_relevant = list(certain_by_page.values())
+    certain_relevant_keys = set(certain_by_page)
+    metrics["certain_relevant_count"] = len(certain_records)
+    metrics["certain_relevant_distinct_count"] = len(certain_relevant_keys)
+    metrics["certain_relevant_sampled_count"] = sum(
+        record["sampled_count"] for record in certain_relevant)
+    metrics["certain_relevant_traffic_share"] = (
+        metrics["certain_relevant_sampled_count"] / metrics["sampled_count"]
+        if metrics["sampled_count"] else None)
+    metrics["uncertain_relevant_count"] = sum(
+        1 for record in records
+        if record["band"] == "relevant" and (record["uncertain"]
+                                             or record.get("review_required", False)))
+    return metrics
 
 
 def group_context(records: List[Dict], matcher) -> Dict[str, Dict]:
@@ -76,19 +169,23 @@ def group_context(records: List[Dict], matcher) -> Dict[str, Dict]:
     The site and section numbers behind every URL.
 
     Returns {url: {"site": metrics, "section": metrics}}, so the audit file can
-    show why a site or a section was (not) proposed for each URL.
+    show why a site or a section was (not) proposed for each URL. Normalized
+    aliases share one logical page and therefore one set of group metrics.
     """
-    sites = group_records(records, lambda url: host_of(url, matcher))
-    sections = group_records(records, lambda url: section_of(url, matcher))
-    site_metrics = {key: group_metrics(group) for key, group in sites.items()}
-    section_metrics = {key: group_metrics(group) for key, group in sections.items()}
-    return {
-        record["url"]: {
+    logical_records = merge_normalized_records(records, matcher)
+    sites = group_records(logical_records, lambda url: host_of(url, matcher))
+    sections = group_records(logical_records, lambda url: section_of(url, matcher))
+    site_metrics = {key: group_metrics(group, matcher) for key, group in sites.items()}
+    section_metrics = {key: group_metrics(group, matcher) for key, group in sections.items()}
+    context = {}
+    for record in logical_records:
+        metrics = {
             "site": site_metrics[host_of(record["url"], matcher)],
             "section": section_metrics[section_of(record["url"], matcher)],
         }
-        for record in records
-    }
+        for alias in record["aliases"]:
+            context[alias] = metrics
+    return context
 
 
 def group_is_supported(metrics: Dict, block: Dict) -> Tuple[bool, str]:
@@ -105,13 +202,22 @@ def group_is_supported(metrics: Dict, block: Dict) -> Tuple[bool, str]:
     so a buyer can see why a site was not proposed.
     """
     reasons = []
-    if metrics["relevant_count"] < block["min_relevant_urls"]:
-        reasons.append(f"only {metrics['relevant_count']} relevant page(s)")
-    if metrics["relevant_sampled_count"] < block["min_relevant_sampled_count"]:
-        reasons.append(f"only {metrics['relevant_sampled_count']} relevant sampled request(s)")
-    share = metrics["relevant_traffic_share"]
+    certain_count = metrics.get("certain_relevant_distinct_count",
+                                metrics.get("certain_relevant_count",
+                                            metrics["relevant_count"]))
+    certain_traffic = metrics.get("certain_relevant_sampled_count",
+                                   metrics["relevant_sampled_count"])
+    certain_share = metrics.get("certain_relevant_traffic_share",
+                                metrics["relevant_traffic_share"])
+    # A site or section always needs at least two distinct certain pages.
+    min_relevant_urls = max(2, block["min_relevant_urls"])
+    if certain_count < min_relevant_urls:
+        reasons.append(f"only {certain_count} distinct certain relevant page(s)")
+    if certain_traffic < block["min_relevant_sampled_count"]:
+        reasons.append(f"only {certain_traffic} certain relevant sampled request(s)")
+    share = certain_share
     if share is None or share < block["min_relevant_traffic_share"]:
-        reasons.append(f"relevant traffic share {pct(share)} is below "
+        reasons.append(f"certain relevant traffic share {pct(share)} is below "
                        f"{pct(block['min_relevant_traffic_share'])}")
     uncertain = metrics["uncertain_traffic_share"]
     if uncertain is not None and uncertain > block["max_uncertain_traffic_share"]:
@@ -175,17 +281,23 @@ def build_candidates(records: List[Dict], targets: List[str], matcher,
         urls               every miss-log URL the entry would match
         reason             one line a buyer can read
     """
-    sites = group_records(records, lambda url: host_of(url, matcher))
-    sections = group_records(records, lambda url: section_of(url, matcher))
+    logical_records = merge_normalized_records(records, matcher)
+    sites = group_records(logical_records, lambda url: host_of(url, matcher))
+    sections = group_records(logical_records, lambda url: section_of(url, matcher))
 
-    site_checks = {key: group_is_supported(group_metrics(group), task3_config["site"])
+    site_checks = {key: group_is_supported(group_metrics(group, matcher),
+                                           task3_config["site"])
                    for key, group in sites.items()}
-    section_checks = {key: group_is_supported(group_metrics(group), task3_config["section"])
+    section_checks = {key: group_is_supported(group_metrics(group, matcher),
+                                              task3_config["section"])
                       for key, group in sections.items()}
 
     candidates: Dict[str, Dict] = {}
-    for record in records:
-        if record["band"] != "relevant":
+    for record in logical_records:
+        # Task 1's final score is enough. No separate lexicon requirement is
+        # applied. Uncertain or conflicting evidence cannot support an ADD.
+        if (record["band"] != "relevant" or record["uncertain"]
+                or record.get("review_required", False)):
             continue
 
         host = host_of(record["url"], matcher)
@@ -198,24 +310,41 @@ def build_candidates(records: List[Dict], targets: List[str], matcher,
         else:
             target, level, group = record["url"], "page", [record]
 
-        if target in candidates:
-            continue                     # the same entry, already proposed
+        candidate_key = matcher.normalize(target)
+        if candidate_key in candidates:
+            continue                     # the same normalized entry, already proposed
         is_new, why_not = check_existing(target, record["url"], targets, matcher)
         if not is_new:
             continue                     # already covered: adding it changes nothing
 
-        metrics = group_metrics(group)
+        metrics = group_metrics(group, matcher)
         swallows = swallowed_targets(target, targets, matcher)
+        supporting = []
+        supporting_variants = []
+        for support_record in group:
+            if (support_record["band"] != "relevant" or support_record["uncertain"]
+                    or support_record.get("review_required", False)):
+                continue
+            supporting.append(support_record)
+            supporting_variants.extend(support_record["aliases"])
+        all_urls = []
+        for group_record in group:
+            all_urls.extend(group_record["aliases"])
         candidate = {
             "target": target,
             "level": level,
             "metrics": metrics,
-            "supporting_urls": [r["url"] for r in group if r["band"] == "relevant"],
-            "urls": [r["url"] for r in group],
+            "score": (record["score"] if level == "page"
+                      else metrics["weighted_score"]),
+            "supporting_urls": [r["url"] for r in supporting],
+            "supporting_variants": supporting_variants,
+            "urls": all_urls,
             "swallows": swallows,
-            "reason": candidate_reason(target, level, metrics, swallows),
+            "reason": candidate_reason(
+                target, level, metrics, swallows,
+                score_override=record["score"] if level == "page" else None),
         }
-        candidates[target] = candidate
+        candidates[candidate_key] = candidate
 
     return sorted(candidates.values(), key=rank_key)
 
@@ -223,21 +352,32 @@ def build_candidates(records: List[Dict], targets: List[str], matcher,
 def rank_key(candidate: Dict):
     """The ranking: relevance first, then traffic, then the target name."""
     metrics = candidate["metrics"]
-    score = metrics["weighted_score"] if metrics["weighted_score"] is not None else -1
+    score = candidate.get("score")
+    if score is None:
+        score = metrics["weighted_score"] if metrics["weighted_score"] is not None else -1
     return (-score, -metrics["sampled_count"], candidate["target"])
 
 
-def candidate_reason(target: str, level: str, metrics: Dict, swallows: List[str]) -> str:
+def candidate_reason(target: str, level: str, metrics: Dict, swallows: List[str],
+                     score_override: Optional[float] = None) -> str:
     """One line with the numbers that justify the entry."""
     if level == "page":
-        return (f"single relevant page (score {round_half_up(metrics['weighted_score'])}, "
+        score = score_override if score_override is not None else metrics["weighted_score"]
+        return (f"single relevant page (score {round_half_up(score)}, "
                 f"{metrics['sampled_count']} sampled request(s)); one page is not enough to "
                 f"promote the site or the section, so add this page")
 
-    reason = (f"{metrics['relevant_count']} of {metrics['url_count']} miss-log page(s) on this "
-              f"{level} are relevant ({pct(metrics['relevant_traffic_share'])} of the traffic, "
-              f"{metrics['relevant_sampled_count']} sampled request(s) of relevant traffic); "
-              f"add it as a {level}")
+    certain_count = metrics.get("certain_relevant_distinct_count",
+                                metrics.get("certain_relevant_count",
+                                            metrics["relevant_count"]))
+    certain_traffic = metrics.get("certain_relevant_sampled_count",
+                                   metrics["relevant_sampled_count"])
+    certain_share = metrics.get("certain_relevant_traffic_share",
+                                metrics["relevant_traffic_share"])
+    reason = (f"{certain_count} distinct certain relevant page(s) of "
+              f"{metrics['url_count']} miss-log page(s) on this {level} "
+              f"({pct(certain_share)} of the traffic, {certain_traffic} sampled "
+              f"request(s) of relevant traffic); add it as a {level}")
     if swallows:
         reason += (f"; it would also cover the existing entry(s) {', '.join(swallows)}, which "
                    f"a buyer may want to review first")
@@ -260,15 +400,21 @@ def review_candidates(records: List[Dict], matcher, task3_config: Dict) -> List[
     evidence is good enough to say so.
     """
     queue: List[Dict] = []
-    for record in records:
+    for record in merge_normalized_records(records, matcher):
         band = record["band"]
         uncertain = record["uncertain"]
 
-        if band == "review":
+        if record.get("review_required", False):
+            reason = ("conflicting lexical and semantic evidence: the score is not "
+                      "conclusive enough to add this URL")
+            missing = ("a human decision after reading the page and checking both the "
+                       "topic and any excluded-topic signals")
+            check = "read the page and resolve the conflicting evidence before adding"
+        elif band == "review":
             reason = (f"score {record['score']} is in the review band: the page may be "
                       f"relevant, but the score is not conclusive")
-            missing = ("a human decision: read the page and check whether it is about new "
-                       "construction, home buying, financing, home design or relocation")
+            missing = ("a human decision: read the page and check whether it matches "
+                       "the campaign brief")
             check = ("read the page; if it is on-topic, later runs will see enough pages to "
                      "propose a section")
         elif uncertain:
@@ -281,19 +427,21 @@ def review_candidates(records: List[Dict], matcher, task3_config: Dict) -> List[
         else:
             continue
 
-        queue.append({
-            "url": record["url"],
-            "score": record["score"],
-            "sampled_count": record["sampled_count"],
-            "band": band,
-            "host": host_of(record["url"], matcher),
-            "section": section_of(record["url"], matcher),
-            "crawl_status": record["crawl_status"] or "",
-            "is_opaque": record["is_opaque"],
-            "reason_for_review": reason,
-            "missing_evidence": missing,
-            "what_to_check": check,
-        })
+        for alias in record["alias_records"]:
+            queue.append({
+                "url": alias["url"],
+                "score": alias["score"],
+                "sampled_count": alias["sampled_count"],
+                "band": alias["band"],
+                "host": host_of(alias["url"], matcher),
+                "section": section_of(alias["url"], matcher),
+                "crawl_status": alias["crawl_status"] or "",
+                "is_opaque": alias["is_opaque"],
+                "review_required": record.get("review_required", False),
+                "reason_for_review": reason,
+                "missing_evidence": missing,
+                "what_to_check": check,
+            })
     return queue
 
 

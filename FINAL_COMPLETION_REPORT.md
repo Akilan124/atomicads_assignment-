@@ -1,245 +1,143 @@
 # FINAL COMPLETION REPORT
 
-**Assignment:** AtomicAds AI/ML Internship - Contextual Targeting Feedback Loop
+**Assignment:** AtomicAds AI/ML Internship — Contextual Targeting Feedback Loop
+
 **Repository:** `C:\Users\AKILAN\projects\atomicads\task1_relevance_reviewed\task1_relevance`
-**Branch:** `main` · 3 local commits on top of `ba87569` (the Task 1 baseline):
-`277185e` (Tasks 2-4, the integration and the outputs), `4b7b3fa` (the final
-report and the closed execution log), and one documentation fix. All **local and
-not pushed** - `git push origin main` publishes them
-**Run date:** 2026-12-13 / 2026-12-14
-**Environment:** Python 3.11.9 · pyyaml 6.0.3 · requests 2.34.2 · beautifulsoup4 4.15.0 ·
-lxml 6.1.1 · sentence-transformers 6.3.0 · torch 2.12.1 · numpy 2.1.1 · pytest 8.3.2 ·
-pytest-cov 7.1.0
+
+**Branch:** `main`
+
+**Verified:** 2026-12-16
+
+**Environment:** Python 3.11.9 · pyyaml 6.0.3 · requests 2.34.2 · beautifulsoup4 4.15.0 · lxml 6.1.1 · sentence-transformers 6.3.0 · torch 2.12.1 · numpy 2.1.1 · pytest 8.3.2
 
 Status vocabulary: **PASS** / **PARTIAL** / **BLOCKED** / **NOT DONE**.
-No accuracy is claimed anywhere: the assignment provides no labels, so every number
-below is a count, a share or a measured runtime.
 
----
+No reviewed labels were supplied. Therefore no accuracy, precision, recall, or production-quality claim appears here. Reported numbers are counts, traffic shares, measured local runtimes, or projections with stated assumptions.
 
 ## 1. Summary
 
 | # | Deliverable | Status | Evidence |
 |---|---|---|---|
-| 1 | `outputs/scored_matches.csv` - 61 rows | **PASS** | exact header, every match-log URL once, scores 0-100, reasons present, `matched_target` re-derived with the matcher |
-| 2 | `outputs/scored_misses.csv` - 60 rows | **PASS** | same checks; no miss URL matches an existing target |
-| 3 | `outputs/recommendations.csv` - 11 rows | **PASS** | exact header `target,action,level,score,url_count,sampled_count,reason`; actions `add`/`remove`; levels `site`/`section`/`page`; no duplicate target; equal to Task 2 removals + Task 3 additions |
-| 4 | Task 2 outputs (4 files) | **PASS** | 50 audit rows (one per target), 5 recommendation rows, 42 review rows, report with the thresholds and the limitations |
-| 5 | Task 3 outputs (4 files) | **PASS** | 60 audit rows (one per miss-log URL), 6 recommendation rows, 12 review rows, report with the thresholds and the limitations |
-| 6 | `production_loop.md` (Task 4) | **PASS** | schedule, thresholds, human review, safeguards, measurement, cost and latency at 100M bid requests; estimates labelled; offline analysis separated from online bidding |
-| 7 | `README.md` + `requirements.txt` | **PASS** | documented commands that reproduce every output |
-| 8 | Write-up, at most 2 pages | **PASS** | `writeup.md`, 1,220 words + 2 tables |
-| 9 | Test suite | **PASS** | **364 passed**, 0 failed, 1 third-party warning (41 s) |
-| 10 | Submission gate | **PASS** | `scripts/validate_submission.py`: **77 checks, all PASS** |
-| 11 | Task 1 untouched | **PASS** | Task 1 output files byte-identical to the pre-Task-2 baseline; Task 1 scoring, crawler and recommendation code unmodified |
-| 12 | Stretch task (the agent) | **NOT DONE** | optional; the audit trail exists per URL and per target, but there is no agent that decides what to crawl |
-| 13 | Push to `origin/main` | **NOT DONE** | deliberately left to the owner: the assignment forbids sharing the files outside the assignment, and pushing publishes them |
+| 1 | `outputs/scored_matches.csv` | **PASS** | Exact header; all 61 supplied match URLs exactly once; scores 0–100; reasons and re-derived `matched_target` validated |
+| 2 | `outputs/scored_misses.csv` | **PASS** | Exact header; all 60 supplied miss URLs exactly once; scores 0–100; reasons validated |
+| 3 | `outputs/recommendations.csv` | **PASS** | Exact assignment header; 10 lowercase `add` rows, 0 `remove`; every row traced to Task 3 audit evidence |
+| 4 | Task 2 outputs | **PASS** | 50 target audit rows, 0 recommendation rows, 50 review rows; production evidence gates enforced |
+| 5 | Task 3 outputs | **PASS** | 60 audit rows, exactly one per raw miss; 10 page additions, 11 reviews, 39 rejects |
+| 6 | `production_loop.md` | **PASS** | Schedule, online/offline split, sampling, dedup, cache, crawl, review, drift, false negatives, rollback, cost, and latency covered |
+| 7 | `writeup.md` | **PASS** | 992 words plus one table; stays within two-page scope |
+| 8 | Tests | **PASS** | **492 passed**, 0 failed, 72.40 s |
+| 9 | Submission validator | **PASS** | **100 checks, all PASS**, exit 0 |
+| 10 | Default vs `--all` | **PASS** | Same complete pipeline; **21/21** deterministic deliverables byte-identical |
+| 11 | Assignment-scale data | **NOT DONE** | Supplied files contain 50/61/60 rows, not 1,000/10,000/10,000; full-data validation unavailable |
+| 12 | Reviewed labels / threshold calibration | **NOT DONE** | No labels exist; all thresholds remain explicit placeholders |
 
-**No phase is PARTIAL and nothing is BLOCKED.**
+No phase is **PARTIAL** and nothing is **BLOCKED**.
 
----
+## 2. Current measured results
 
-## 2. What the run produced (measured)
+### Task 1 scoring
 
-### Task 1 - scoring (pre-existing, verified unchanged)
+| Log | Relevant | REVIEW | Irrelevant |
+|---|---:|---:|---:|
+| Match URLs (61) | 19 / 1,439 requests | 23 / 1,151 | 19 / 922 |
+| Miss URLs (60) | 10 / 562 requests | 7 / 364 | 43 / 1,836 |
 
-121 URLs scored: 61 match-log URLs (3,512 sampled requests), 60 miss-log URLs
-(2,762 sampled requests).
+Bands remain 70–100 relevant, 40–69 REVIEW, and 0–39 irrelevant. Production fusion is weighted: `0.6 * semantic + 0.4 * lexical`. Noisy-OR and confidence-aware fusion are configurable. Logistic fusion runs only with explicit reviewed labels containing both classes; otherwise it falls back to weighted.
 
-| Band | Match log (URLs / traffic) | Miss log (URLs / traffic) |
-|---|---|---|
-| relevant (>= 70) | 12 / 896 | 6 / 324 |
-| review (40-69) | 28 / 1,559 | 11 / 602 |
-| below 40 | 21 / 1,057 | 43 / 1,836 |
+The committed real-model run scored 121 URLs in 3.23 s (37.5 URLs/s). Observed adjacent runs took 2.51–3.98 s; scale projections use the slower observed rate.
 
-Crawl: 40 of 121 URLs (33.1%) were candidates - 1 opaque, 39 uncertain
-non-opaque, all within the 200-page budget (no URL skipped for budget).
-**36 fetches failed, 3 pages had too little text, 1 succeeded** (20 x HTTP 404,
-the rest DNS failures - the supplied URLs do not resolve from this machine).
-Failures are recorded, never dropped, and never counted as proof of irrelevance.
+### Crawl
 
-Sanity checks: path-only vs path+domain changed the score on 121 compared URLs
-(mean absolute change 9.2, **19 band changes**); the lexicon and the embedding
-disagree on **40 of 121** URLs; the URL-vs-content agreement check has only
-**1** usable pair (URL 53 -> content 29) because of the crawl failures.
+Of 121 logical URLs, **31 were crawl candidates**: 1 opaque and 30 uncertain. Results: 28 fetch failures, 3 insufficient-content responses, 0 usable pages, and 0 budget skips. Failures were 15 HTTP 404, 4 HTTP 403, 1 HTTP 405, 1 redirect-limit failure, 1 robots HTTP 301, and 6 DNS failures.
 
-### Task 2 - the match audit
+Crawler controls implemented:
 
-50 targets: **KEEP 3 · NARROW 0 · REMOVE 5 · REVIEW 42** (24 not enough
-evidence, 18 mixed). 5 recommendation rows, 42 review rows.
+- descriptive user agent;
+- robots.txt checked before every hop for that hop's full origin (scheme, host, port);
+- robots errors fail closed;
+- at most one request/second/domain, including redirect hops and robots requests;
+- response cache and 24-hour robots TTL; robots files publish atomically;
+- robots-policy failures are not permanently cached as response failures;
+- failures remain in audit output and never become proof of irrelevance.
 
-Removals (each 100% irrelevant traffic, 0% relevant, **each resting on a single
-URL** - the weakest evidence in the run, named as such in the report):
+No crawl produced usable content, so URL/content agreement cannot be measured. Lexical and semantic signals disagreed on 30/121 URLs. Adding domain context changed 19 bands, with mean absolute score change 8.9.
 
-| target | sampled requests |
-|---|---|
-| `nar.realtor/research-and-statistics` | 105 |
-| `newhomesource.com/resourcecenter` | 102 |
-| `nahb.org/blog` | 84 |
-| `realtor.com/realestateandhomes-detail` | 78 |
-| `zillow.com/homes` | 65 |
+### Task 2 — match audit
 
-No child section cleared the evidence bar, so no narrowing was proposed.
+All **50 targets are REVIEW**. No removal or narrowing was proposed. Production defaults require 5 URLs, 5 distinct normalized URLs, and 100 sampled requests; the supplied sample is smaller. One URL never justifies removal. Conflicts, uncertainty, mixed evidence, insufficient breadth, and unsafe narrowing all remain REVIEW.
 
-### Task 3 - mining the misses
+Removals and narrowings are recommendations only. The source target list is never edited, every removal reason requires human approval, and narrowing must publish parent removal plus exactly one add row for each supported child.
 
-60 miss-log URLs, 2,762 sampled requests: **ADD 6 · REVIEW 12 · REJECT 42 ·
-COVERED 0**. Every miss-log URL appears exactly once in
-`task3_candidate_audit.csv`; no URL is dropped, duplicated or silently ignored.
+### Task 3 — miss mining
 
-All six additions are **page-level** - no site and no section qualified,
-because every relevant miss page sits on a domain or section with one observed
-page, and one page never promotes a domain:
+Status counts: **ADD 10 · REVIEW 11 · REJECT 39 · COVERED 0**. Every raw miss URL appears exactly once in `task3_candidate_audit.csv`.
 
-| target | score | sampled requests |
-|---|---|---|
+All additions are page-level. Site or section promotion requires at least two distinct, certain relevant pages; semantic relevance alone is sufficient. Uncertain or conflicting evidence cannot support an ADD. Normalized aliases share one candidate, one status, and merged uncertainty/conflict state.
+
+Top additions:
+
+| Target | Score | Sampled requests |
+|---|---:|---:|
+| `budgetmortgageblog.org/loan/preapproval-steps` | 84 | 58 |
 | `homefinancecorner.net/mortgages/down-payment` | 82 | 70 |
 | `starterhomejournal.com/new-construction/what-to-check` | 78 | 73 |
-| `backyardlivingguide.net/patio/outdoor-living` | 74 | 47 |
-| `homesandyards.net/landscaping/front-yard-design` | 74 | 31 |
-| `suburbguide.org/relocation/school-districts` | 74 | 27 |
-| `newbuilddiary.net/floor-plans/three-bedroom-layout` | 71 | 76 |
+| `smalltownhomeblog.com/buying/first-home-checklist` | 77 | 90 |
 
-The 12 review-queue URLs: 11 in the review band plus 1 that could not be read.
+### Final output and Task 1 diagnostics
 
-### The final file
+`outputs/recommendations.csv` contains 10 Task 3 page additions and no removals. Task 1's separate diagnostic file, `outputs/task1_recommendations.csv`, contains 52 rows: ADD 11, REMOVE 1, REVIEW 40, EXPAND 0. The legacy engine lives under `legacy/` and cannot overwrite the final lowercase file.
 
-`outputs/recommendations.csv`: 11 rows - 5 `remove` (Task 2 REMOVE) + 6 `add`
-(Task 3 ADD). The final file is built and validated **before** any file is
-touched, so a broken run destroys nothing. Task 1's own recommendation file
-(48 rows, actions `ADD`/`EXPAND`/`REMOVE`/`REVIEW`) is preserved byte for byte
-as `outputs/task1_recommendations.csv`.
+## 3. Safety and freshness controls
 
----
+- Input validation reports malformed schemas, invalid schemes/hosts, empty/duplicate targets, unexpected columns, and missing fields without rewriting source files. Row 41 warns about `my movingreviews.com`; source remains unchanged.
+- Task 2 supported children have an absolute floor of two distinct normalized URLs, independent of configuration.
+- Task 2 narrowing retains relevant traffic and all potentially useful/non-known-irrelevant traffic; unresolved outside-child traffic stays within the configured uncertainty limit.
+- Task 3 alias groups cannot show mixed ADD/REVIEW statuses or different merged uncertainty/conflict states.
+- Task 1, Task 2, Task 3, and final manifests form one provenance chain over current configuration, source data, upstream evidence, and stage outputs. Missing, modified, or stale artifacts block finalization.
+- A failed or interrupted refresh removes stale final output; a full refresh also removes stale Task 2/Task 3 artifacts before reading configuration.
+- Final integration enforces exact audit headers and recomputes Task 2/Task 3 recommendation metrics from evidence.
+- The independent submission validator re-reads files and fails cleanly on malformed headers.
 
-## 3. Verification performed
+## 4. Verification performed
 
-### 3.1 Tests
-
-| Suite | Tests | Result |
-|---|---|---|
-| Task 1 (pre-existing) | 140 | PASS |
-| Task 2 (`test_task2_match_audit.py`, `test_task2_rules.py`, `test_task2_integration.py`) | 134 | PASS |
-| Task 3 (`test_task3_rules.py`, `test_task3_integration.py`) | 66 | PASS |
-| Final integration (`test_final_integration.py`) | 24 | PASS |
-| **Full suite** | **364** | **364 passed, 0 failed, 41 s** |
-
-### 3.2 Negative controls (Phase F)
-
-Eleven corrupted copies of the real Task 1 outputs; the real files were never
-touched. Every one was refused with a specific error, and the unmodified copy
-ran clean: duplicate scored row, missing scored row, extra scored row, score
-out of range, unknown `matched_target`, invalid `scored_from`, duplicate audit
-record, missing audit record, unknown `crawl_status`, and `audit.jsonl` absent
-(runs, but the report says the uncertain share is understated).
-
-### 3.3 File-level gate
-
-`python scripts/validate_submission.py --data-dir data --output-dir outputs`
-→ **77 checks, all PASS**. It re-reads the inputs and the outputs and checks
-that they agree: every input URL exactly once, exact headers, valid actions and
-levels, integer numbers, non-empty reasons, no duplicate targets, remove rows
-= the REMOVE decisions and equal to the covered metrics, review queues = the
-REVIEW rows, the final file = Task 2 removals + Task 3 additions, and Task 1's
-preserved file still using Task 1's own action names.
-
-### 3.4 CLI paths (each run on the real data)
-
-| Command | Result |
+| Check | Result |
 |---|---|
-| `python main.py --all --data-dir data --output-dir outputs` | Task 1 PASS, Task 2 PASS, Task 3 PASS, final PASS; 11 final rows |
-| `python main.py --task2-only ...` | PASS; changed only `task2_report.md` (its runtime line) - **all Task 1 files untouched** |
-| `python main.py --task3-only ...` | PASS; **no file changed** (byte-identical re-run) |
-| `python main.py --finalize-only ...` | PASS; **no file changed** (already in final format) |
-| `python main.py --profile-only ...` | PASS |
+| Full test suite | **492 passed**, 0 failed, 72.40 s |
+| Focused safety suites | **147 passed** across final integration, Task 2/3, validator, and pipeline smoke |
+| `python scripts/validate_submission.py --data-dir data --output-dir outputs` | **100 checks PASS**, exit 0 |
+| `python main.py --data-dir data --output-dir outputs` | Task 1/2/3/final PASS; 10 final adds |
+| `python main.py --all --data-dir data --output-dir outputs` | Same behavior as default |
+| Default vs `--all` hashes | **21/21 deterministic deliverables byte-identical**; 3 runtime/timestamp diagnostics differ |
+| Performance benchmark | 1.20M repeated cached lookups/s; 96.4k unique cached lookups/s; Task 2 cached/indexed synthetic workload 0.0883 s including index construction |
+| `git diff --check` | PASS |
+| Source input mutation | None; only `outputs/input_validation.json` records source validation facts |
 
-### 3.5 Reproducibility and the Task 1 regression
+Determinism note: `audit.jsonl` differs only in its run-metadata timestamp; `evaluation_report.json` and `run_report.json` differ only in measured runtime fields. All decision and evidence files are deterministic.
 
-Two independent `--all` runs into different directories:
+## 5. Task 4 scale evidence
 
-| File | Result |
-|---|---|
-| `scored_matches.csv`, `scored_misses.csv`, `crawl_report.json`, `data_profile.md`, `review_sample.csv`, `recommendation_report.md`, `recommendations.csv`, `task1_recommendations.csv`, all 4 Task 2 files except the report, all 4 Task 3 files | **byte-identical** |
-| `audit.jsonl` | identical except the metadata timestamp line (all 121 per-URL records identical) |
-| `evaluation_report.json` | identical apart from `runtimes_seconds` |
-| `run_report.json` | identical apart from `timings_seconds` |
-| `task2_report.md` | differs only in its `task 2 runtime: 0.05 s` line |
+The production loop separates measured facts from projections. Measured evidence covers the supplied sample and local benchmark only.
 
-Against the **pre-Task-2 baseline** saved before this work started:
-`scored_matches.csv`, `scored_misses.csv`, `recommendation_report.md`,
-`review_sample.csv`, `data_profile.md`, `crawl_report.json` byte-identical;
-`task1_recommendations.csv` byte-identical to the baseline
-`recommendations.csv`; `evaluation_report.json` and `run_report.json` identical
-apart from the runtime fields. **Task 1's behaviour did not change.**
+Projection assumption: 100M requests/day because the assignment does not define a period. Average online load is 1,157 requests/s. Under the explicit worst case where every request is a unique URL needing offline scoring, the conservative measured scoring rate implies 913.7 CPU-hours/day; 16 ideal workers need 57.1 hours. Deduplication or more compute is mandatory.
 
-### 3.6 Other checks
+Current output sizes imply about 104.2 GB/day (93.5 bytes/scored row + 948.4 bytes/audit record). With explicit assumptions of $0.09/CPU-hour, $0.05/GB-day, 50,000 crawl attempts/day, and 0.5 MB/page, arithmetic gives **$82.23 scoring + $5.21 storage + $1.25 transfer = $88.69/day**. These are projections, not measured provider bills.
 
-- No hard-coded local path in any code file (only in the run records, where the
-  path is the subject).
-- No new dependency: Tasks 2, 3 and the integration add nothing to
-  `requirements.txt`.
-- The three original input CSVs were never modified.
+## 6. Deliberate limitations
 
----
+- Supplied data is much smaller than assignment scale.
+- No reviewed labels exist; thresholds and fusion weights are not validated.
+- None of 31 crawl candidates yielded usable content in the verified run.
+- Response cache has no TTL/backoff; robots cache has a 24-hour TTL.
+- No reviewer UI, scheduler, distributed queue, or automatic rollback service exists.
+- The Python matcher is not the intended production online matcher.
+- Online prefix lookup and scale infrastructure are designs, not implemented services.
 
-## 4. Bugs found and fixed in this run
-
-| # | Bug | Where | Fix |
-|---|---|---|---|
-| 1 | `candidate_reason()` used `swallowed` for a parameter named `swallows` -> `NameError` on every site/section candidate | `task3_rules.py` | renamed; covered by a test |
-| 2 | The final builder read `row["target"]` from the Task 3 audit, whose column is `recommended_target` -> `KeyError`, the finalization crashed | `final_integration.py` | read the right column |
-| 3 | The final builder filtered source rows by action, so a row with a wrong action was silently dropped instead of failing validation | `final_integration.py` | carry every row over; the validator decides |
-| 4 | A failing finalization deleted `recommendations.csv` (Task 1's file) before it had been preserved | `final_integration.py` | validate first, preserve second, write third; a failed run now leaves every file as it was |
-| 5 | A second `--finalize-only` run would overwrite the preserved Task 1 file with the final file | `final_integration.py` | a file already in the final format is not preserved again |
-| 6 | `task3_report.md` contained a runtime line, so two identical runs produced different reports | `task3_outputs.py` | the runtime line was removed; the report is now byte-reproducible |
-
----
-
-## 5. What is deliberately not done, and why
-
-| Item | Status | Why |
-|---|---|---|
-| Push to `origin/main` | **NOT DONE** | The assignment forbids sharing the files outside the assignment and pushing publishes them. One command finishes it: `git push origin main`. |
-| Stretch task (an agent that decides what to crawl and writes its own reasoning trail) | **NOT DONE** | Optional. The per-URL and per-target audit trails are the foundation it would build on, and the cost of doing it badly (an agent that silently drops pages) is higher than the cost of not doing it. |
-| A cache TTL and a failure back-off in the crawler | **NOT DONE** | The assignment's rule ("cache every response so you never fetch a page twice") is met by the cache as shipped. Adding a TTL touches Task 1's crawler, which had to stay untouched. Both gaps are named in `production_loop.md` §4 with the status of every guard. |
-| A real crawl with working URLs | **NOT DONE** | The supplied URLs do not resolve from this machine (20 x HTTP 404, the rest DNS failures). The consequence - the URL-vs-content agreement check has 1 usable pair - is stated in the write-up and in `evaluation_report.json` rather than hidden. |
-| Thresholds fitted to labels | **NOT DONE** | No labels exist. Every threshold is a placeholder, labelled as such in the config, the reports and the write-up. The monthly re-tune from the buyer's review decisions is the plan to fix this. |
-
----
-
-## 6. How to reproduce
+## 7. Reproduce
 
 ```bash
 pip install -r requirements.txt
-python main.py --all --data-dir data --output-dir outputs   # every deliverable
+python main.py --data-dir data --output-dir outputs
 python scripts/validate_submission.py --data-dir data --output-dir outputs
-python -m pytest tests/ -q
+python -m pytest tests/ -q --tb=short
+python scripts/benchmark_performance.py --data-dir data --output-dir outputs
 ```
-
-Runtime on this machine: the full chain takes ~23 s wall clock (model load +
-~3.6 s of scoring for 121 URLs + the crawl attempts + the writes). The first
-run downloads `all-MiniLM-L6-v2`.
-
----
-
-## 7. Honest notes
-
-- **No accuracy numbers exist.** The assignment provides no labels, so the
-  reports and this document report counts, shares and measured runtimes, and
-  nothing else. The thresholds are placeholders.
-- **The five removals rest on one URL each.** They are the strongest
-  recommendation in the file and the weakest evidence behind it. A buyer should
-  open one page before removing a section. The report names all five.
-- **The six additions are page-level on purpose.** Promoting a domain on one
-  observed page is how false additions happen.
-- **The crawl contributed almost nothing here** (1 successful fetch of 40
-  attempts), so the content half of the scorer is barely exercised by this
-  data.
-- **The scale estimates are optimistic.** The supplied logs are a curated slice
-  (the top pages per host), so the distinct-URL count at full scale is higher
-  than the estimate in `production_loop.md` §6.
-- **The loop is not automated end to end.** The code runs the whole chain in
-  one command; the nightly/weekly schedule, the review UI and the versioned
-  publisher are the design in `production_loop.md`, not code in this repository.
-  Every guard in that document is marked as *code* (enforced here) or *policy*
-  (to be configured at publish time).

@@ -3,11 +3,11 @@
     "step0_profile": 0.0,
     "step1_parse": 0.01,
     "step2_match": 0.0,
-    "step3_score": 3.0,
-    "step6_crawl": 0.09,
-    "domain_variant_comparison": 0.26,
-    "step7_outputs": 0.29,
-    "step8_recommendations": 0.02
+    "step3_score": 3.23,
+    "step6_crawl": 2.07,
+    "domain_variant_comparison": 0.33,
+    "step7_outputs": 0.37,
+    "step8_recommendations": 0.03
   },
   "matcher_data_check": {
     "passed": true,
@@ -15,17 +15,33 @@
     "miss_urls_with_target": 0
   },
   "crawl_status_counts": {
-    "fetch_failed": 36,
+    "fetch_failed": 28,
     "insufficient_content": 3,
-    "success": 1,
     "skipped_budget": 0,
-    "not_candidate": 81
+    "not_candidate": 90
   },
   "validation_passed": true,
   "recommendation_action_counts": {
-    "ADD": 7,
+    "ADD": 11,
     "REMOVE": 1,
     "REVIEW": 40
   },
-  "recommendation_validation_passed": true
+  "recommendation_validation_passed": true,
+  "task1_provenance_valid": true,
+  "task2_validation_passed": true,
+  "task3_validation_passed": true,
+  "final_validation_passed": true,
+  "task2_decision_counts": {
+    "REVIEW": 50
+  },
+  "task3_status_counts": {
+    "ADD": 10,
+    "REVIEW": 11,
+    "REJECT": 39,
+    "COVERED": 0
+  },
+  "final_action_counts": {
+    "add": 10,
+    "remove": 0
+  }
 }

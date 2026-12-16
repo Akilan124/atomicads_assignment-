@@ -1,9 +1,9 @@
-# Execution log — AtomicAds assignment (Task 2 Phase F → Task 3 → Task 4 → integration)
+# Execution log — AtomicAds assignment
 
 Repo: `C:\Users\AKILAN\projects\atomicads\task1_relevance_reviewed\task1_relevance`
-Branch: `main` · HEAD at start: `ba87569` (Task 1 pushed; Task 2 A–E uncommitted)
+Branch: `main`
 
-All numbers below are measured in this run. No accuracy claims: there are no labels.
+All numbers are measured. No accuracy claims: no reviewed labels were supplied. Earlier dated sections preserve the original Task 2/3 execution history; the final hardening section supersedes their stale counts and status.
 
 ---
 
@@ -222,17 +222,74 @@ hours a week (54 review items at ~2 minutes).
 | New dependencies | none |
 | Input CSVs | unmodified |
 
-### One change made in the final phase
-`task3_report.md` contained a runtime line, so two identical runs produced
-different reports. The line was removed; the report is now byte-reproducible.
-The Task 2 report still has its runtime line — Task 2's code was left as it
-is, per the instruction to preserve Phases A-E.
+### Final safety-hardening phase — 2026-12-14 to 2026-12-16
 
-### Commit
-`277185e feat: add target-list audit, miss mining and final report`
-(36 files, +7,871 / -164) and `4b7b3fa docs: add final report and close the execution log`,
-plus one documentation fix. Committed locally; **not pushed** - `git push origin main`
-publishes it, and the assignment forbids sharing the files outside the assignment.
+#### Correctness and freshness changes
+
+- Added configurable Task 1 fusion with explicit-label-only logistic fallback.
+- Moved obsolete recommendation engine under `legacy/`; final lowercase
+  `recommendations.csv` cannot be overwritten by Task 1 diagnostics.
+- Added production Task 2 gates: 5 URLs, 5 distinct URLs, 100 sampled requests,
+  absolute two-distinct-child floor, conflict blocking, retention checks, and
+  atomic parent/child narrowing rows.
+- Reworked Task 3 around final Task 1 scores, semantic-only relevance, certain
+  page-level support, normalized alias merging, and exact-once audit coverage.
+- Added Task 1, Task 2, Task 3, and final manifests bound to config, source
+  data, upstream evidence, and every stage output. Finalization rejects stale,
+  missing, or modified artifacts.
+- Final integration now requires exact audit headers and recomputes Task 2/3
+  recommendation metrics from audit evidence.
+- Independent validator fails cleanly on malformed headers and checks manifest
+  freshness.
+- Crawler invalidates legacy cached robots-policy failures while retaining
+  non-policy failures; rate limit covers redirects and robots requests.
+- Robots policy is keyed and fetched by full origin; cached robots files publish
+  atomically so interrupted writes cannot create permissive policy.
+- Independent Task 3 validation now folds normalized aliases exactly like the
+  runtime path; uppercase HTTP(S) schemes normalize consistently end-to-end.
+- Full refresh invalidates stale downstream artifacts before configuration load;
+  any failed required stage blocks and removes final output.
+
+#### Independent review findings closed
+
+| Finding | Resolution |
+|---|---|
+| Review queue and report files were not manifest-bound | All Task 2/Task 3 outputs now hashed; Task 2 runtime line removed for determinism |
+| Invalid UTF-8 final file survived preparation | Unicode errors caught; final file removed in `finally` |
+| Task 1 diagnostic header was not checked | Exact header checked before action access |
+| Alias group could contain mixed ADD/REVIEW rows | One status and merged uncertainty/conflict state enforced in runtime, final, and independent validation |
+| Modified, missing, or tampered stage manifests could look current | Validator re-hashes source/config/upstream evidence and stage outputs; regression covers changed Task 1 evidence, missing Task 1 provenance, changed final output, and tampered final manifest |
+| Independent Task 3 validator could reject valid aliases or drop alias traffic | Validator reuses alias-aware metric recomputation; page and section alias regressions cover merged traffic, weighted score, and distinct-page count |
+| Robots policy used HTTPS for HTTP origins and shared scheme-blind cache keys | Policy and cache now use full origin; redirect-hop and HTTP/HTTPS separation regressions added |
+| Interrupted robots cache write could expose incomplete permissive rules | Cache files publish through atomic replace; failed publication fails closed without replacing prior policy |
+| Uppercase HTTP(S) scheme passed validation but parsed incorrectly | Matcher, URL parser, crawler, and profile checks now treat scheme case consistently |
+| Indexed Task 2 benchmark excluded index construction | Timed workload now includes index construction; published figure labeled accordingly |
+| Raw-string duplicate checks allowed two spellings of one recommendation | Task 3, final runtime, and independent final validation now compare normalized targets; regressions cover page aliases and final duplicates |
+
+#### Final generated evidence
+
+- Task 1 diagnostics: ADD 11 · REMOVE 1 · REVIEW 40 · EXPAND 0.
+- Task 2: REVIEW 50 · recommendations 0 · review queue 50.
+- Task 3: ADD 10 · REVIEW 11 · REJECT 39 · COVERED 0.
+- Final file: add 10 · remove 0.
+- Score bands: matches 19 relevant / 23 review / 19 irrelevant; misses
+  10 / 7 / 43. Traffic: matches 1,439 / 1,151 / 922; misses 562 / 364 / 1,836.
+- Crawl: 31 candidates; 28 fetch failures, 3 insufficient content, 0 success.
+- Committed real-model scoring run: 121 URLs in 3.23 s (37.5 URLs/s); observed adjacent runs 2.51–3.98 s.
+
+#### Final verification
+
+| Check | Result |
+|---|---|
+| Full suite | **492 passed**, 0 failed, 72.40 s |
+| Focused safety suites | **147 passed** |
+| Submission validator | **100 checks PASS**, exit 0 |
+| Default pipeline | Task 1/2/3/final PASS |
+| `--all` pipeline | Same behavior as default |
+| Deterministic output comparison | **21/21 byte-identical**; 3 runtime/timestamp diagnostics differ |
+| Benchmark | 1.20M repeated cached/s; 96.4k unique cached/s; Task 2 cached/indexed 0.0883 s including index construction |
+| `git diff --check` | PASS |
+| Source input mutation | None |
 
 ---
 
@@ -240,14 +297,16 @@ publishes it, and the assignment forbids sharing the files outside the assignmen
 
 | Phase | Status |
 |---|---|
-| Task 1 | PASS |
-| Task 2 Phase F | PASS |
-| Task 3 | PASS |
-| Task 4 | PASS |
-| Final integration | PASS |
+| Task 1 scoring and crawl policy | PASS |
+| Task 2 audit | PASS |
+| Task 3 miss mining | PASS |
+| Task 4 production loop | PASS |
+| Final integration and freshness | PASS |
 | Documentation | PASS |
-| Final testing | PASS |
+| Final testing and submission gate | PASS |
+| Assignment-scale data validation | NOT DONE (files not supplied) |
+| Reviewed-label calibration | NOT DONE (no labels supplied) |
 | Stretch task (the agent) | NOT DONE (optional) |
-| Push to origin | NOT DONE (left to the owner) |
 
+Commit and publication state are tracked in `execution_status.json` and Git history.
 

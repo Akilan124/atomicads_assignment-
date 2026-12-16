@@ -24,11 +24,15 @@ TASK2_FULL_CONFIG = {
     "relevant_score_min": 70,
     "review_score_min": 40,
     "min_urls": 1,
+    "min_distinct_urls": 2,
     "min_sampled_count": 50,
+    "remove_requires_human_approval": True,
     "remove": {
         "min_irrelevant_traffic_share": 0.70,
         "max_relevant_traffic_share": 0.20,
+        "max_relevant_url_share": 0.20,
         "max_uncertain_traffic_share": 0.30,
+        "max_uncertain_url_share": 0.30,
     },
     "keep": {"min_relevant_traffic_share": 0.70},
     "child_section": {
@@ -640,6 +644,35 @@ class TestClassifyTarget:
         assert analysis["decision"]["decision"] == "NARROW"
         assert analysis["decision"]["retained"] == pytest.approx(0.80)
 
+    def test_unresolved_parent_traffic_outside_children_blocks_narrowing(self, tmp_path):
+        """Relevant child pages cannot justify dropping unresolved parent pages."""
+        records = [
+            record("example.com/buy/a", 100, 90, "example.com"),
+            record("example.com/buy/b", 100, 90, "example.com"),
+            record("example.com/unknown/a", 100, 50, "example.com", uncertain=True),
+            record("example.com/unknown/b", 100, 50, "example.com", uncertain=True),
+            record("example.com/unknown/c", 100, 50, "example.com", uncertain=True),
+        ]
+        analysis = decide(tmp_path, "example.com", records, ["example.com"])
+
+        assert analysis["children"][0]["supported"] is True
+        assert analysis["decision"]["decision"] == "REVIEW"
+        assert analysis["decision"]["retained"] == pytest.approx(1.0)
+        assert analysis["decision"]["retained_non_irrelevant_traffic_share"] == \
+            pytest.approx(0.4)
+        assert analysis["decision"]["unresolved_outside_children_traffic_share"] == \
+            pytest.approx(0.6)
+
+    def test_one_child_page_cannot_support_a_narrowing_even_with_a_loose_config(self, tmp_path):
+        config = dict(TASK2_FULL_CONFIG)
+        config["child_section"] = dict(TASK2_FULL_CONFIG["child_section"])
+        config["child_section"]["min_urls"] = 1
+        records = [record("example.com/buy/a", 100, 90, "example.com")]
+        analysis = decide(tmp_path, "example.com", records, ["example.com"], config)
+
+        assert analysis["children"][0]["supported"] is False
+        assert "distinct URL" in analysis["children"][0]["unsupported_reason"]
+
     def test_the_narrow_reason_states_the_kept_and_dropped_shares(self, tmp_path):
         records = [
             record("example.com/buy/a", 100, 90, "example.com"),
@@ -682,6 +715,8 @@ class TestRetention:
             record("example.com/mid/x", 150, 50, "example.com"),
         ]
         analysis = decide(tmp_path, "example.com", records, ["example.com"])
-        assert analysis["decision"]["decision"] == "NARROW"
+        # A measured review-band page outside the child cannot be discarded by
+        # a narrowing, so the safe outcome is REVIEW.
+        assert analysis["decision"]["decision"] == "REVIEW"
         assert analysis["decision"]["dropped_irrelevant_traffic_share"] is None
-        assert "there is no irrelevant traffic to drop" in analysis["decision"]["decision_reason"]
+        assert "potentially useful traffic" in analysis["decision"]["decision_reason"]

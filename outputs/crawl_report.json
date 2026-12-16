@@ -8,39 +8,36 @@
       "selected_sampled_count": 13
     },
     "group_b": {
-      "candidates": 39,
-      "selected": 39,
+      "candidates": 30,
+      "selected": 30,
       "skipped_budget": 0,
-      "candidate_sampled_count": 2089,
-      "selected_sampled_count": 2089
+      "candidate_sampled_count": 1502,
+      "selected_sampled_count": 1502
     },
     "total_budget": 200,
     "budget_a": 100,
     "budget_b": 100
   },
   "status_counts": {
-    "fetch_failed": 36,
+    "fetch_failed": 28,
     "insufficient_content": 3,
-    "success": 1,
     "skipped_budget": 0,
-    "not_candidate": 81
+    "not_candidate": 90
   },
   "failure_reasons": {
     "HTTPSConnectionPool(host='tinyurl-homeguide.example', port=443): Max retries exceeded with url: /article/abc123 (Caused by NameResolutionError(\"HTTPSConnection(host='tinyurl-homeguide.example', port=443): Failed to resolve 'tinyurl-homeguide.example' ([Errno 11001] getaddrinfo failed)\"))": 1,
-    "HTTP 404": 20,
+    "HTTP 403": 4,
     "Too many redirects": 1,
-    "HTTPSConnectionPool(host='smalltownhomeblog.com', port=443): Max retries exceeded with url: /buying/first-home-checklist (Caused by NameResolutionError(\"HTTPSConnection(host='smalltownhomeblog.com', port=443): Failed to resolve 'smalltownhomeblog.com' ([Errno 11001] getaddrinfo failed)\"))": 1,
     "HTTP 405": 1,
-    "HTTP 403": 5,
+    "HTTP 404": 15,
     "HTTPSConnectionPool(host='localpropertyinsights.net', port=443): Max retries exceeded with url: /market/housing-prices (Caused by NameResolutionError(\"HTTPSConnection(host='localpropertyinsights.net', port=443): Failed to resolve 'localpropertyinsights.net' ([Errno 11001] getaddrinfo failed)\"))": 1,
-    "HTTPSConnectionPool(host='budgetmortgageblog.org', port=443): Max retries exceeded with url: /loan/preapproval-steps (Caused by NameResolutionError(\"HTTPSConnection(host='budgetmortgageblog.org', port=443): Failed to resolve 'budgetmortgageblog.org' ([Errno 11001] getaddrinfo failed)\"))": 1,
     "HTTPSConnectionPool(host='kitchenrenoideas.com', port=443): Max retries exceeded with url: /remodel/budget-kitchen-update (Caused by NameResolutionError(\"HTTPSConnection(host='kitchenrenoideas.com', port=443): Failed to resolve 'kitchenrenoideas.com' ([Errno 11001] getaddrinfo failed)\"))": 1,
     "HTTPSConnectionPool(host='mortgagetipsdaily.com', port=443): Max retries exceeded with url: /rates/understanding-apr (Caused by NameResolutionError(\"HTTPSConnection(host='mortgagetipsdaily.com', port=443): Failed to resolve 'mortgagetipsdaily.com' ([Errno 11001] getaddrinfo failed)\"))": 1,
     "Insufficient content: 0 words": 1,
     "HTTPSConnectionPool(host='relocationnotes.org', port=443): Max retries exceeded with url: /neighborhoods/moving-to-suburbs (Caused by NameResolutionError(\"HTTPSConnection(host='relocationnotes.org', port=443): Failed to resolve 'relocationnotes.org' ([Errno 11001] getaddrinfo failed)\"))": 1,
     "HTTPSConnectionPool(host='kitchenmakeoverblog.net', port=443): Max retries exceeded with url: /design/cabinet-layout (Caused by NameResolutionError(\"HTTPSConnection(host='kitchenmakeoverblog.net', port=443): Failed to resolve 'kitchenmakeoverblog.net' ([Errno 11001] getaddrinfo failed)\"))": 1,
     "Insufficient content: 35 words": 1,
-    "HTTPSConnectionPool(host='builderwatch.info', port=443): Max retries exceeded with url: /new-homes/builder-warranty (Caused by NameResolutionError(\"HTTPSConnection(host='builderwatch.info', port=443): Failed to resolve 'builderwatch.info' ([Errno 11001] getaddrinfo failed)\"))": 1,
+    "robots.txt returned HTTP 301": 1,
     "Insufficient content: 6 words": 1
   },
   "crawled_details": [
@@ -54,20 +51,11 @@
       "scored_from": "crawl_failed"
     },
     {
-      "url": "realtor.com/advice/buy/first-time-homebuyer-guide",
+      "url": "zillow.com/learn/mortgage-preapproval",
       "status": "fetch_failed",
-      "http_status": 404,
+      "http_status": 403,
       "word_count": 0,
-      "url_score": 60,
-      "content_score": null,
-      "scored_from": "crawl_failed"
-    },
-    {
-      "url": "nerdwallet.com/mortgages/mortgage-preapproval",
-      "status": "fetch_failed",
-      "http_status": 404,
-      "word_count": 0,
-      "url_score": 60,
+      "url_score": 58,
       "content_score": null,
       "scored_from": "crawl_failed"
     },
@@ -81,15 +69,6 @@
       "scored_from": "crawl_failed"
     },
     {
-      "url": "smalltownhomeblog.com/buying/first-home-checklist",
-      "status": "fetch_failed",
-      "http_status": null,
-      "word_count": 0,
-      "url_score": 53,
-      "content_score": null,
-      "scored_from": "crawl_failed"
-    },
-    {
       "url": "bankrate.com/mortgages/what-is-a-mortgage",
       "status": "fetch_failed",
       "http_status": 405,
@@ -99,20 +78,11 @@
       "scored_from": "crawl_failed"
     },
     {
-      "url": "themortgagereports.com/first-time-homebuyer",
+      "url": "nahb.org/blog/2026/11/housing-affordability",
       "status": "fetch_failed",
       "http_status": 404,
       "word_count": 0,
-      "url_score": 43,
-      "content_score": null,
-      "scored_from": "crawl_failed"
-    },
-    {
-      "url": "homes.com/blog/first-time-homebuyer-mistakes",
-      "status": "fetch_failed",
-      "http_status": 403,
-      "word_count": 0,
-      "url_score": 60,
+      "url_score": 37,
       "content_score": null,
       "scored_from": "crawl_failed"
     },
@@ -135,15 +105,6 @@
       "scored_from": "crawl_failed"
     },
     {
-      "url": "mortgagehelpdesk.org/guides/fixed-vs-adjustable",
-      "status": "fetch_failed",
-      "http_status": 404,
-      "word_count": 0,
-      "url_score": 49,
-      "content_score": null,
-      "scored_from": "crawl_failed"
-    },
-    {
       "url": "housingwire.com/articles/mortgage-rate-outlook",
       "status": "fetch_failed",
       "http_status": 404,
@@ -162,15 +123,6 @@
       "scored_from": "crawl_failed"
     },
     {
-      "url": "lendingtree.com/home/mortgage/first-time-buyer",
-      "status": "fetch_failed",
-      "http_status": 404,
-      "word_count": 0,
-      "url_score": 60,
-      "content_score": null,
-      "scored_from": "crawl_failed"
-    },
-    {
       "url": "builderonline.com/design/kitchen-layout-trends",
       "status": "fetch_failed",
       "http_status": 404,
@@ -185,15 +137,6 @@
       "http_status": 403,
       "word_count": 0,
       "url_score": 62,
-      "content_score": null,
-      "scored_from": "crawl_failed"
-    },
-    {
-      "url": "budgetmortgageblog.org/loan/preapproval-steps",
-      "status": "fetch_failed",
-      "http_status": null,
-      "word_count": 0,
-      "url_score": 60,
       "content_score": null,
       "scored_from": "crawl_failed"
     },
@@ -247,7 +190,7 @@
       "status": "fetch_failed",
       "http_status": 404,
       "word_count": 0,
-      "url_score": 49,
+      "url_score": 63,
       "content_score": null,
       "scored_from": "crawl_failed"
     },
@@ -297,15 +240,6 @@
       "scored_from": "crawl_failed"
     },
     {
-      "url": "theclose.com/real-estate/first-time-buyer",
-      "status": "fetch_failed",
-      "http_status": 403,
-      "word_count": 0,
-      "url_score": 62,
-      "content_score": null,
-      "scored_from": "crawl_failed"
-    },
-    {
       "url": "kitchenmakeoverblog.net/design/cabinet-layout",
       "status": "fetch_failed",
       "http_status": null,
@@ -333,15 +267,6 @@
       "scored_from": "crawl_failed"
     },
     {
-      "url": "landscapingnetwork.com/landscape-design/front-yard",
-      "status": "fetch_failed",
-      "http_status": 404,
-      "word_count": 0,
-      "url_score": 60,
-      "content_score": null,
-      "scored_from": "crawl_failed"
-    },
-    {
       "url": "porch.com/resources/home-improvement/renovation-costs",
       "status": "fetch_failed",
       "http_status": 404,
@@ -352,12 +277,12 @@
     },
     {
       "url": "moving.com/tips/moving-with-pets",
-      "status": "success",
-      "http_status": 200,
-      "word_count": 1296,
+      "status": "fetch_failed",
+      "http_status": null,
+      "word_count": 0,
       "url_score": 53,
-      "content_score": 29,
-      "scored_from": "crawl"
+      "content_score": null,
+      "scored_from": "crawl_failed"
     },
     {
       "url": "census.gov/topics/housing/data",
@@ -374,15 +299,6 @@
       "http_status": 404,
       "word_count": 0,
       "url_score": 42,
-      "content_score": null,
-      "scored_from": "crawl_failed"
-    },
-    {
-      "url": "builderwatch.info/new-homes/builder-warranty",
-      "status": "fetch_failed",
-      "http_status": null,
-      "word_count": 0,
-      "url_score": 52,
       "content_score": null,
       "scored_from": "crawl_failed"
     },

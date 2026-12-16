@@ -3,10 +3,12 @@ Unit tests for crawl policy (crawler.py).
 Tests per Sections 4.8, 4.9 with mocked fetcher.
 """
 import pytest
+import requests
+import os
 import tempfile
 import shutil
-from unittest.mock import Mock, patch, MagicMock
-from crawler import Crawler, CrawlCandidate, CrawlResult
+from unittest.mock import Mock, patch, MagicMock, call
+from crawler import Crawler, CrawlCandidate, CrawlResult, RobotsCache
 from url_features import URLFeatures
 from scorer import ScorerAudit
 
@@ -79,6 +81,9 @@ def temp_cache_dir():
 def crawler(temp_cache_dir):
     c = Crawler(create_test_config(), cache_dir=temp_cache_dir)
     c.scorer.embedding = FakeEmbedding()
+    # Page-fetch tests exercise extraction and HTTP handling, not robots.txt.
+    # Robots policy has dedicated tests below.
+    c.robots.can_fetch = Mock(return_value=True)
     return c
 
 
@@ -264,6 +269,181 @@ class TestCrawlerFetching:
         # This would need a mock robots.txt - testing the logic directly
         # For now, verify the method exists
         assert hasattr(crawler.robots, "can_fetch")
+
+    def test_configured_rate_cannot_exceed_one_per_second(self, temp_cache_dir):
+        config = create_test_config()
+        config["crawl"]["max_requests_per_second_per_domain"] = 5
+        crawler = Crawler(config, cache_dir=temp_cache_dir)
+        assert crawler.robots.min_interval >= 1.0
+
+    def test_adapter_retries_are_disabled(self, crawler):
+        assert crawler.session.get_adapter("https://example.com").max_retries.total == 0
+
+    def test_robots_policy_failures_are_not_cached_permanently(self, crawler):
+        failure = CrawlResult(
+            url="example.com/page", status="fetch_failed",
+            failure_reason="robots.txt unavailable: timeout", scored_from="crawl_failed")
+        crawler._fetch_uncached = Mock(return_value=failure)
+
+        first = crawler.fetch("example.com/page")
+        second = crawler.fetch("example.com/page")
+
+        assert first.failure_reason == second.failure_reason
+        assert crawler._fetch_uncached.call_count == 2
+        assert crawler.response_cache.get("example.com/page") is None
+
+    def test_cached_success_is_rechecked_against_current_robots_policy(self, crawler):
+        """A cached success cannot bypass a newly active Disallow rule."""
+        url = "example.com/page"
+        response = Mock()
+        response.status_code = 200
+        response.headers = {"Content-Type": "text/html"}
+        response.url = "https://example.com/page"
+        response.content = b"<html><body><main>" + b"home buyer guide " * 20 + b"</main></body></html>"
+        crawler.robots.wait_for_rate_limit = Mock()
+        crawler.session.get = Mock(return_value=response)
+
+        first = crawler.fetch(url)
+        assert first.status == "success"
+
+        crawler.robots.can_fetch.return_value = False
+        second = crawler.fetch(url)
+
+        assert second.status == "fetch_failed"
+        assert "robots" in second.failure_reason.lower()
+        assert crawler.session.get.call_count == 1
+        assert crawler.robots.can_fetch.call_count == 2
+        assert crawler.response_cache.get(url).status == "success"
+
+    def test_loaded_robots_parser_reloads_after_configured_ttl(self, temp_cache_dir):
+        """An in-memory robots parser expires with the configured 24-hour TTL."""
+        robots = RobotsCache(temp_cache_dir, "TestBot/1.0", ttl_seconds=86400)
+        allow = Mock(status_code=200, text="User-agent: *\nAllow: /")
+        disallow = Mock(status_code=200, text="User-agent: *\nDisallow: /private")
+        now = 1000.0
+
+        with patch("crawler.time.time", side_effect=lambda: now):
+            with patch("crawler.requests.get", side_effect=[allow, disallow]) as mock_get:
+                assert robots.can_fetch("https://example.com/public") is True
+                os.utime(robots._cache_path("https://example.com"), (now, now))
+
+                now += robots.ttl_seconds + 1
+                assert robots.can_fetch("https://example.com/private") is False
+
+        assert mock_get.call_count == 2
+        assert mock_get.call_args_list[0].kwargs["headers"]["User-Agent"] == "TestBot/1.0"
+
+    def test_legacy_robots_policy_failure_cache_is_invalidated(self, crawler):
+        """A policy failure cached by an older crawler is re-evaluated."""
+        url = "example.com/page"
+        legacy_failure = CrawlResult(
+            url=url, status="fetch_failed",
+            failure_reason="Disallowed by robots.txt", scored_from="crawl_failed")
+        crawler.response_cache.set(url, legacy_failure)
+        cache_path = crawler.response_cache._cache_path(url)
+        assert cache_path.exists()
+
+        response = Mock()
+        response.status_code = 200
+        response.headers = {"Content-Type": "text/html"}
+        response.url = "https://example.com/page"
+        response.content = b"<html><body><main>" + b"home buyer guide " * 20 + b"</main></body></html>"
+
+        def get_page(*args, **kwargs):
+            assert not cache_path.exists()
+            return response
+
+        crawler.robots.wait_for_rate_limit = Mock()
+        crawler.session.get = Mock(side_effect=get_page)
+
+        result = crawler.fetch(url)
+
+        assert result.status == "success"
+        crawler.robots.can_fetch.assert_called_once()
+        crawler.session.get.assert_called_once()
+        assert crawler.response_cache.get(url).status == "success"
+
+    def test_redirect_destination_gets_its_own_robots_check(self, crawler):
+        redirect = Mock()
+        redirect.status_code = 302
+        redirect.headers = {"Location": "http://destination.example/page"}
+        crawler.robots.can_fetch = Mock(side_effect=[True, False])
+        crawler.robots.wait_for_rate_limit = Mock()
+        crawler.session.get = Mock(return_value=redirect)
+
+        response, final_url, error = crawler._get_with_policy(
+            "https://origin.example/page")
+
+        assert response is None
+        assert final_url == "http://destination.example/page"
+        assert "robots" in error.lower()
+        assert crawler.robots.can_fetch.call_args_list == [
+            call("https://origin.example/page"),
+            call("http://destination.example/page"),
+        ]
+
+    def test_unavailable_robots_fails_closed(self, temp_cache_dir):
+        robots = RobotsCache(temp_cache_dir, "TestBot/1.0")
+        with patch("crawler.requests.get", side_effect=OSError("network down")):
+            assert robots.can_fetch("https://example.com/page") is False
+        assert "unavailable" in robots.failures["https://example.com"]
+
+    def test_missing_robots_file_allows_fetch(self, temp_cache_dir):
+        robots = RobotsCache(temp_cache_dir, "TestBot/1.0")
+        response = Mock(status_code=404, text="")
+        with patch("crawler.requests.get", return_value=response):
+            assert robots.can_fetch("https://example.com/page") is True
+
+    def test_robots_policy_is_specific_to_scheme_and_port(self, temp_cache_dir):
+        robots = RobotsCache(temp_cache_dir, "TestBot/1.0")
+        http_policy = Mock(
+            status_code=200, text="User-agent: *\nDisallow: /private")
+        https_policy = Mock(
+            status_code=200, text="User-agent: *\nDisallow: /other")
+
+        with patch("crawler.requests.get", side_effect=[http_policy, https_policy]) as mock_get:
+            assert robots.can_fetch("http://example.com/private") is False
+            assert robots.can_fetch("https://example.com/private") is True
+
+        assert mock_get.call_args_list[0].args[0] == "http://example.com/robots.txt"
+        assert mock_get.call_args_list[1].args[0] == "https://example.com/robots.txt"
+        assert robots._cache_path("http://example.com") != robots._cache_path(
+            "https://example.com")
+
+    def test_robots_cache_is_published_atomically(self, temp_cache_dir):
+        robots = RobotsCache(temp_cache_dir, "TestBot/1.0")
+        response = Mock(status_code=200, text="User-agent: *\nDisallow: /")
+
+        with patch("crawler.requests.get", return_value=response):
+            with patch("crawler.os.replace", side_effect=OSError("interrupted")):
+                assert robots.can_fetch("https://example.com/page") is False
+
+        cache_path = robots._cache_path("https://example.com")
+        assert not cache_path.exists()
+        assert not [path for path in robots.cache_dir.iterdir()
+                    if path.suffix == ".tmp"]
+
+    def test_robots_and_page_requests_share_the_domain_rate_limit(self, temp_cache_dir):
+        crawler = Crawler(create_test_config(), cache_dir=temp_cache_dir)
+        crawler.scorer.embedding = FakeEmbedding()
+        crawler.robots.wait_for_rate_limit = Mock()
+        robots_response = Mock(
+            status_code=200, text="User-agent: *\nDisallow: /private")
+        page_response = Mock()
+        page_response.status_code = 200
+        page_response.headers = {"Content-Type": "text/html"}
+        page_response.url = "https://example.com/page"
+        page_response.content = (
+            b"<html><body><main>" + b"home buyer guide " * 20
+            + b"</main></body></html>")
+
+        with patch("crawler.requests.get", return_value=robots_response):
+            crawler.session.get = Mock(return_value=page_response)
+            result = crawler.fetch("https://example.com/page")
+
+        assert result.status == "success"
+        assert crawler.robots.wait_for_rate_limit.call_args_list == [
+            call("example.com"), call("example.com")]
 
 
 class TestCrawlResultScoring:

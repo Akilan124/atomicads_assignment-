@@ -19,6 +19,7 @@ import yaml
 import main
 import scorer
 import crawler
+from stage_provenance import TASK1_CRITICAL_OUTPUTS, write_stage_manifest
 from task2_match_audit import run_task2
 from task2_outputs import (AUDIT_COLUMNS, RECOMMENDATION_COLUMNS, REVIEW_COLUMNS,
                            build_rows, validate_task2_outputs)
@@ -53,8 +54,15 @@ def audit_record(url, crawl_status="not_candidate", is_opaque=False):
 
 
 def load_config():
+    """Sample/test thresholds; production defaults stay conservative."""
     with open(DEFAULT_CONFIG_PATH) as f:
-        return yaml.safe_load(f)
+        config = yaml.safe_load(f)
+    config["task2"].update({
+        "min_urls": 1,
+        "min_distinct_urls": 1,
+        "min_sampled_count": 50,
+    })
+    return config
 
 
 def build_project(tmp_path, targets, match_rows, scored_rows, audit_records,
@@ -76,6 +84,19 @@ def build_project(tmp_path, targets, match_rows, scored_rows, audit_records,
     write_csv(out / "scored_misses.csv", MISS_HEADER,
               [[url, 0, "url", "URL: no target"] for url, _ in miss_rows])
     write_audit(out / "audit.jsonl", audit_records)
+
+    # Complete the Task 1 provenance fixture.
+    (out / "data_profile.md").write_text("# fixture\n", encoding="utf-8")
+    (out / "input_validation.json").write_text('{"valid": true}\n', encoding="utf-8")
+    (out / "crawl_report.json").write_text('{}\n', encoding="utf-8")
+    (out / "evaluation_report.json").write_text(
+        '{"runtimes_seconds": {}}\n', encoding="utf-8")
+    (out / "review_sample.csv").write_text("url,score\n", encoding="utf-8")
+    write_csv(out / "task1_recommendations.csv", RECOMMENDATION_COLUMNS, [])
+    (out / "task1_recommendation_report.md").write_text(
+        "# fixture\n", encoding="utf-8")
+    write_stage_manifest(str(out), "task1", load_config(), str(data),
+                         TASK1_CRITICAL_OUTPUTS)
     return data, out
 
 
@@ -83,26 +104,32 @@ def simple_project(tmp_path):
     """
     One KEEP, one REMOVE, one REVIEW - all with hand-checkable numbers.
 
-    good.com   100 requests, relevant  -> KEEP
-    bad.com/blog 100 requests, irrelevant -> REMOVE (one URL)
+    good.com   100 requests over two relevant URLs -> KEEP
+    bad.com/blog 100 requests over two irrelevant URLs -> REMOVE
     mixed.com  50 relevant + 50 irrelevant + 50 unmeasurable -> REVIEW
     """
     targets = ["good.com", "bad.com/blog", "mixed.com"]
     match_rows = [
-        ("good.com/home-buying-guide", 100),
+        ("good.com/home-buying-guide", 50),
+        ("good.com/first-time-buyer", 50),
         ("bad.com/blog/celebrity-news", 100),
+        ("bad.com/blog/gossip", 100),
         ("mixed.com/mortgage-rates", 50),
         ("mixed.com/recipe-chicken", 50),
     ]
     scored_rows = [
         ["good.com/home-buying-guide", 90, "url", "URL: home buyer", "good.com"],
+        ["good.com/first-time-buyer", 90, "url", "URL: first time buyer", "good.com"],
         ["bad.com/blog/celebrity-news", 5, "url", "URL: celebrity", "bad.com/blog"],
+        ["bad.com/blog/gossip", 0, "url", "URL: celebrity", "bad.com/blog"],
         ["mixed.com/mortgage-rates", 85, "url", "URL: mortgage rate", "mixed.com"],
         ["mixed.com/recipe-chicken", 0, "url", "URL: recipe", "mixed.com"],
     ]
     audit_records = [
         audit_record("good.com/home-buying-guide"),
+        audit_record("good.com/first-time-buyer"),
         audit_record("bad.com/blog/celebrity-news"),
+        audit_record("bad.com/blog/gossip"),
         audit_record("mixed.com/mortgage-rates"),
         audit_record("mixed.com/recipe-chicken", crawl_status="skipped_budget"),
         # one extra record: it is not a match-log URL, so it is ignored and counted
@@ -117,19 +144,23 @@ def overlapping_project(tmp_path):
 
     shop.com/buy/plan  100 requests, relevant  -> owned by shop.com/buy
     shop.com/news      100 requests, irrelevant -> owned by shop.com
+    shop.com/gossip    100 requests, irrelevant -> owned by shop.com
     """
     targets = ["shop.com", "shop.com/buy"]
     match_rows = [
         ("shop.com/buy/plan", 100),
         ("shop.com/news", 100),
+        ("shop.com/gossip", 100),
     ]
     scored_rows = [
         ["shop.com/buy/plan", 90, "url", "URL: floor plan", "shop.com/buy"],
         ["shop.com/news", 0, "url", "URL: celebrity", "shop.com"],
+        ["shop.com/gossip", 0, "url", "URL: celebrity", "shop.com"],
     ]
     audit_records = [
         audit_record("shop.com/buy/plan"),
         audit_record("shop.com/news"),
+        audit_record("shop.com/gossip"),
     ]
     return build_project(tmp_path, targets, match_rows, scored_rows, audit_records)
 
@@ -205,9 +236,9 @@ class TestBuildRows:
         row = remove_rows[0]
         assert row["target"] == "bad.com/blog"
         assert row["level"] == "section"
-        assert row["score"] == "5"          # weighted score of the covered URL
-        assert row["url_count"] == 1
-        assert row["sampled_count"] == 100
+        assert row["score"] == "3"          # weighted score of the two covered URLs
+        assert row["url_count"] == 2
+        assert row["sampled_count"] == 200
         assert "irrelevant" in row["reason"]
 
     def test_a_narrow_writes_one_remove_and_one_add(self, tmp_path):
@@ -252,25 +283,25 @@ class TestAttributedVersusCovered:
         data, out = overlapping_project(tmp_path)
         analyses = {a["target"]: a for a in _analyses(data, out)}
         shop = analyses["shop.com"]
-        assert shop["metrics"]["url_count"] == 1
+        assert shop["metrics"]["url_count"] == 2
         assert shop["metrics"]["weighted_score"] == pytest.approx(0.0)
         assert shop["decision"]["decision"] == "REMOVE"
 
     def test_the_removal_row_uses_the_covered_metrics(self, tmp_path):
-        """The same target covers 2 URLs: 90*100 + 0*100 over 200 -> 45."""
+        """The same target covers 3 URLs: 90*100 over 300 -> 30."""
         data, out = overlapping_project(tmp_path)
         rows = build_rows(_analyses(data, out))
         row = [row for row in rows if row["target"] == "shop.com"][0]
-        assert row["url_count"] == 2
-        assert row["sampled_count"] == 200
-        assert row["score"] == "45"
+        assert row["url_count"] == 3
+        assert row["sampled_count"] == 300
+        assert row["score"] == "30"
 
     def test_the_removal_reason_states_what_keeps_matching(self, tmp_path):
         data, out = overlapping_project(tmp_path)
         rows = build_rows(_analyses(data, out))
         row = [row for row in rows if row["target"] == "shop.com"][0]
         assert "1 of those URLs keep matching" in row["reason"]
-        assert "only 1 URL(s) lose this match" in row["reason"]
+        assert "only 2 URL(s) lose this match" in row["reason"]
 
 
 # --------------------------------------------------------------------------------------
@@ -284,6 +315,12 @@ class TestOutputFiles:
         for name in ("task2_target_audit.csv", "task2_recommendations.csv",
                      "task2_review_queue.csv", "task2_report.md"):
             assert (Path(out) / name).exists(), name
+
+    def test_the_run_writes_a_freshness_manifest(self, tmp_path):
+        data, out = simple_project(tmp_path)
+        result = run_task2(str(data), str(out), load_config())
+        assert result["validation"]["valid"], result["validation"]["errors"]
+        assert (Path(out) / "task2_manifest.json").exists()
 
     def test_the_recommendation_file_has_the_exact_header(self, tmp_path):
         data, out = simple_project(tmp_path)
@@ -351,6 +388,30 @@ class TestOutputFiles:
         # the biggest pages come first
         assert pages[0].startswith("many.com/page")
 
+    def test_a_narrowing_without_its_child_add_is_invalid(self, tmp_path):
+        data, out = narrowing_project(tmp_path)
+        run_task2(str(data), str(out), load_config())
+        path = Path(out) / "task2_recommendations.csv"
+        rows = read_csv(path)
+        rows = [row for row in rows if row["action"] != "add"]
+        write_csv(path, RECOMMENDATION_COLUMNS,
+                  [[row[column] for column in RECOMMENDATION_COLUMNS] for row in rows])
+
+        validation = validate_task2_outputs(str(out), ["narrow.com"])
+        assert validation["valid"] is False
+        assert any("supported child" in error for error in validation["errors"])
+
+    def test_a_failed_run_removes_stale_task2_artifacts(self, tmp_path):
+        data, out = simple_project(tmp_path)
+        run_task2(str(data), str(out), load_config())
+        assert (Path(out) / "task2_recommendations.csv").exists()
+
+        write_csv(Path(out) / "scored_matches.csv", MATCH_HEADER, [])
+        result = run_task2(str(data), str(out), load_config())
+        assert result["ran"] is False
+        assert not (Path(out) / "task2_recommendations.csv").exists()
+        assert not (Path(out) / "task2_target_audit.csv").exists()
+
     def test_a_broken_recommendation_file_is_not_left_behind(self, tmp_path, monkeypatch):
         """When the output check fails, no recommendations file survives."""
         data, out = simple_project(tmp_path)
@@ -393,8 +454,8 @@ class TestReport:
 
     def test_it_states_the_single_url_evidence_limit(self, report):
         assert "### Single-URL evidence" in report
-        assert "bad.com/blog" in report
-        assert "thin evidence" in report
+        assert ("No removal recommendation rests on one observed URL." in report
+                and "at least two distinct measured URLs" in report)
 
     def test_it_states_the_attributed_versus_covered_rule(self, report):
         assert "attributed" in report
@@ -472,12 +533,27 @@ class TestTask2Only:
 
     def test_it_refuses_to_run_without_the_task1_outputs(self, tmp_path):
         data, out = simple_project(tmp_path)
+        (Path(out) / "task2_recommendations.csv").write_text("stale\n", encoding="utf-8")
+        (Path(out) / "recommendations.csv").write_text("stale\n", encoding="utf-8")
         os.remove(Path(out) / "scored_matches.csv")
         config_path = tmp_path / "campaign.yaml"
         config_path.write_text(yaml.safe_dump(load_config()), encoding="utf-8")
 
         with pytest.raises(SystemExit) as excinfo:
             main.run_task2_only(str(data), str(out), str(config_path))
+        assert excinfo.value.code == 1
+        assert not (Path(out) / "task2_recommendations.csv").exists()
+        assert not (Path(out) / "recommendations.csv").exists()
+
+    def test_it_refuses_to_run_without_task1_provenance(self, tmp_path):
+        data, out = simple_project(tmp_path)
+        os.remove(Path(out) / "task1_manifest.json")
+        config_path = tmp_path / "campaign.yaml"
+        config_path.write_text(yaml.safe_dump(load_config()), encoding="utf-8")
+
+        with pytest.raises(SystemExit) as excinfo:
+            main.run_task2_only(str(data), str(out), str(config_path))
+
         assert excinfo.value.code == 1
         assert not (Path(out) / "task2_recommendations.csv").exists()
 

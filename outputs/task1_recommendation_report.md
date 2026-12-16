@@ -4,15 +4,15 @@ Generated from assignment data. Every number below was produced by the run.
 
 ## Totals
 
-- Total recommendations: **48**
-- ADD: **7**
+- Total recommendations: **52**
+- ADD: **11**
 - EXPAND: **0**
 - REMOVE: **1**
 - REVIEW: **40**
 
 - HIGH confidence: **0**
 - MEDIUM confidence: **10**
-- LOW confidence: **38**
+- LOW confidence: **42**
 
 ## Methodology
 
@@ -60,20 +60,20 @@ Ranked by relevance and volume (sampled_count).
 | target | action | level | score | urls | sampled_count |
 |---|---|---|---|---|---|
 | `redfin.com/blog/new-construction-vs-existing-home` | ADD | LOW | 84 | 1 | 88 |
+| `budgetmortgageblog.org/loan/preapproval-steps` | ADD | LOW | 84 | 1 | 58 |
 | `homefinancecorner.net/mortgages/down-payment` | ADD | LOW | 82 | 1 | 70 |
 | `rocketmortgage.com/learn` | REVIEW | MEDIUM | 78 | 2 | 175 |
 | `starterhomejournal.com/new-construction/what-to-check` | ADD | LOW | 78 | 1 | 73 |
+| `smalltownhomeblog.com/buying/first-home-checklist` | ADD | LOW | 77 | 1 | 90 |
 | `backyardlivingguide.net/patio/outdoor-living` | ADD | LOW | 74 | 1 | 47 |
 | `homesandyards.net/landscaping/front-yard-design` | ADD | LOW | 74 | 1 | 31 |
 | `suburbguide.org/relocation/school-districts` | ADD | LOW | 74 | 1 | 27 |
+| `mortgagehelpdesk.org/guides/fixed-vs-adjustable` | ADD | LOW | 73 | 1 | 68 |
 | `bankrate.com/mortgages` | REVIEW | MEDIUM | 71 | 2 | 244 |
 | `newbuilddiary.net/floor-plans/three-bedroom-layout` | ADD | LOW | 71 | 1 | 76 |
+| `builderwatch.info/new-homes/builder-warranty` | ADD | LOW | 70 | 1 | 22 |
+| `zillow.com/learn` | REVIEW | MEDIUM | 69 | 3 | 257 |
 | `homebuyerbasics.info/closing-costs-explained` | REVIEW | LOW | 69 | 1 | 81 |
-| `thehousedesigners.com` | REVIEW | LOW | 62 | 1 | 58 |
-| `nerdwallet.com/mortgages` | REVIEW | LOW | 60 | 1 | 122 |
-| `homes.com/blog` | REVIEW | LOW | 60 | 1 | 73 |
-| `houseplans.com` | REVIEW | LOW | 60 | 1 | 72 |
-| `lendingtree.com/home` | REVIEW | LOW | 60 | 1 | 63 |
 
 ## Evidence for the top recommendations
 
@@ -84,6 +84,14 @@ keeps the relevant part of redfin.com/blog in the target list; 1 URL scored in t
 Supporting URLs:
 
 - `redfin.com/blog/new-construction-vs-existing-home`
+
+### ADD `budgetmortgageblog.org/loan/preapproval-steps` (LOW, score 84)
+
+1 missed URL would be captured by this entry (100% of them scored >= 70; traffic-weighted relevance 84 (mean 84)); total sampled_count 58; evidence is URL-only (page was not a crawl candidate); matched phrases: pre approval; granularity: page.
+
+Supporting URLs:
+
+- `budgetmortgageblog.org/loan/preapproval-steps`
 
 ### ADD `homefinancecorner.net/mortgages/down-payment` (LOW, score 82)
 
@@ -110,74 +118,70 @@ Supporting URLs:
 
 - `starterhomejournal.com/new-construction/what-to-check`
 
-### ADD `backyardlivingguide.net/patio/outdoor-living` (LOW, score 74)
-
-1 missed URL would be captured by this entry (100% of them scored >= 70; traffic-weighted relevance 74 (mean 74)); total sampled_count 47; evidence is URL-only (page was not a crawl candidate); matched phrases: outdoor living; granularity: page.
-
-Supporting URLs:
-
-- `backyardlivingguide.net/patio/outdoor-living`
-
 ## Full recommendation list
 
 | target | action | level | score | urls | sampled_count |
 |---|---|---|---|---|---|
 | `redfin.com/blog/new-construction-vs-existing-home` | ADD | LOW | 84 | 1 | 88 |
+| `budgetmortgageblog.org/loan/preapproval-steps` | ADD | LOW | 84 | 1 | 58 |
 | `homefinancecorner.net/mortgages/down-payment` | ADD | LOW | 82 | 1 | 70 |
 | `rocketmortgage.com/learn` | REVIEW | MEDIUM | 78 | 2 | 175 |
 | `starterhomejournal.com/new-construction/what-to-check` | ADD | LOW | 78 | 1 | 73 |
+| `smalltownhomeblog.com/buying/first-home-checklist` | ADD | LOW | 77 | 1 | 90 |
 | `backyardlivingguide.net/patio/outdoor-living` | ADD | LOW | 74 | 1 | 47 |
 | `homesandyards.net/landscaping/front-yard-design` | ADD | LOW | 74 | 1 | 31 |
 | `suburbguide.org/relocation/school-districts` | ADD | LOW | 74 | 1 | 27 |
+| `mortgagehelpdesk.org/guides/fixed-vs-adjustable` | ADD | LOW | 73 | 1 | 68 |
 | `bankrate.com/mortgages` | REVIEW | MEDIUM | 71 | 2 | 244 |
 | `newbuilddiary.net/floor-plans/three-bedroom-layout` | ADD | LOW | 71 | 1 | 76 |
+| `builderwatch.info/new-homes/builder-warranty` | ADD | LOW | 70 | 1 | 22 |
+| `zillow.com/learn` | REVIEW | MEDIUM | 69 | 3 | 257 |
 | `homebuyerbasics.info/closing-costs-explained` | REVIEW | LOW | 69 | 1 | 81 |
+| `mortgagecalculator.org` | REVIEW | LOW | 64 | 1 | 31 |
 | `thehousedesigners.com` | REVIEW | LOW | 62 | 1 | 58 |
-| `nerdwallet.com/mortgages` | REVIEW | LOW | 60 | 1 | 122 |
-| `homes.com/blog` | REVIEW | LOW | 60 | 1 | 73 |
 | `houseplans.com` | REVIEW | LOW | 60 | 1 | 72 |
-| `lendingtree.com/home` | REVIEW | LOW | 60 | 1 | 63 |
 | `builderonline.com` | REVIEW | LOW | 60 | 1 | 61 |
-| `budgetmortgageblog.org/loan/preapproval-steps` | REVIEW | LOW | 60 | 1 | 58 |
 | `move.org` | REVIEW | LOW | 60 | 1 | 48 |
 | `thisoldhouse.com` | REVIEW | LOW | 60 | 1 | 43 |
 | `relocationnotes.org/neighborhoods/moving-to-suburbs` | REVIEW | LOW | 60 | 1 | 39 |
-| `zillow.com/learn` | REVIEW | MEDIUM | 58 | 3 | 257 |
+| `moving.com/tips` | REVIEW | MEDIUM | 58 | 2 | 94 |
 | `floorplanreview.com/house-plans/open-concept` | REVIEW | LOW | 58 | 1 | 42 |
+| `kitchenmakeoverblog.net/design/cabinet-layout` | REVIEW | LOW | 58 | 1 | 34 |
+| `realtor.com/advice` | REVIEW | MEDIUM | 57 | 3 | 260 |
 | `housingwire.com` | REVIEW | LOW | 56 | 1 | 67 |
-| `smalltownhomeblog.com/buying/first-home-checklist` | REVIEW | LOW | 53 | 1 | 90 |
 | `houzz.com/magazine` | REVIEW | MEDIUM | 52 | 2 | 105 |
-| `moving.com/tips` | REVIEW | MEDIUM | 52 | 2 | 94 |
 | `kitchenrenoideas.com/remodel/budget-kitchen-update` | REVIEW | LOW | 52 | 1 | 55 |
 | `fanniemae.com/research-and-insights` | REVIEW | LOW | 51 | 1 | 56 |
 | `redfin.com/blog` | REMOVE | MEDIUM | 49 | 3 | 152 |
-| `mortgagehelpdesk.org/guides/fixed-vs-adjustable` | REVIEW | LOW | 49 | 1 | 68 |
+| `familyhandyman.com` | REVIEW | MEDIUM | 47 | 2 | 62 |
 | `localpropertyinsights.net/market/housing-prices` | REVIEW | LOW | 45 | 1 | 64 |
+| `porch.com/resources` | REVIEW | LOW | 45 | 1 | 26 |
 | `apartmenttherapy.com` | REVIEW | MEDIUM | 44 | 2 | 47 |
-| `realtor.com/advice` | REVIEW | MEDIUM | 43 | 3 | 260 |
-| `themortgagereports.com` | REVIEW | LOW | 43 | 1 | 77 |
+| `census.gov/topics/housing` | REVIEW | LOW | 44 | 1 | 24 |
 | `realtytimes.com` | REVIEW | LOW | 43 | 1 | 39 |
+| `homeguides.sfgate.com` | REVIEW | LOW | 43 | 1 | 29 |
+| `neighborhoodscout.com` | REVIEW | LOW | 42 | 1 | 22 |
 | `mortgagetipsdaily.com/rates/understanding-apr` | REVIEW | LOW | 41 | 1 | 49 |
-| `familyhandyman.com` | REVIEW | MEDIUM | 36 | 2 | 62 |
+| `areavibes.com` | REVIEW | LOW | 41 | 1 | 19 |
+| `nahb.org/blog` | REVIEW | LOW | 37 | 1 | 84 |
 | `propertyshark.com` | REVIEW | LOW | 36 | 1 | 41 |
 | `bobvila.com` | REVIEW | MEDIUM | 35 | 2 | 81 |
 | `greatschools.org` | REVIEW | LOW | 34 | 1 | 36 |
+| `newhomesource.com/resourcecenter` | REVIEW | LOW | 31 | 1 | 102 |
 | `angi.com/articles` | REVIEW | LOW | 27 | 1 | 42 |
-| `nahb.org/blog` | REVIEW | LOW | 23 | 1 | 84 |
 | `zillow.com/homes` | REVIEW | LOW | 20 | 1 | 65 |
 | `nar.realtor/research-and-statistics` | REVIEW | LOW | 18 | 1 | 105 |
-| `newhomesource.com/resourcecenter` | REVIEW | LOW | 13 | 1 | 102 |
 | `realtor.com/realestateandhomes-detail` | REVIEW | LOW | 5 | 1 | 78 |
 | `redfin.com/city` | REVIEW | LOW | 3 | 1 | 44 |
 | `freddiemac.com/research` | REVIEW | LOW | 0 | 1 | 49 |
 
-Full reasons and supporting URLs are in `recommendations.csv` and the audit trail.
+Full reasons and supporting URLs are in `task1_recommendations.csv` and the audit trail.
 
 ## Limitations
 
 - No EXPAND row: no relevant missed URL sat beside an existing entry under a parent path the target list does not cover, so no existing entry was too narrow on this data.
-- Evidence coverage: 1 of 121 URLs were scored from fetched content, 81 from the URL alone, 39 kept their URL score because the crawl failed. That is why most rows are LOW or MEDIUM confidence: one URL plus a URL-only signal is thin evidence.
-- 1 of 40 crawl attempts produced usable content (2%). Failed and insufficient pages are counted as 'no content evidence', never as proof of irrelevance.
+- Evidence coverage: 0 of 121 URLs were scored from fetched content, 90 from the URL alone, 31 kept their URL score because the crawl failed. That is why most rows are LOW or MEDIUM confidence: one URL plus a URL-only signal is thin evidence.
+- 0 of 31 crawl attempts produced usable content (0%). Failed and insufficient pages are counted as 'no content evidence', never as proof of irrelevance.
 - A crawl failure or insufficient content is not evidence of irrelevance, so those URLs cannot drive a REMOVE on their own.
 - A low score caused by missing URL information (opaque URLs) cannot drive a REMOVE.
 - The relevance scorer itself is unvalidated until human-reviewed labels exist, so the scores behind these rows inherit that uncertainty.
@@ -185,7 +189,7 @@ Full reasons and supporting URLs are in `recommendations.csv` and the audit trai
 
 ## Validation
 
-- recommendations.csv schema and traceability check: **PASS**
+- task1_recommendations.csv schema and traceability check: **PASS**
 
 Unit tests passing proves the rules behave as specified. It does not make these
 recommendations statistically validated; that needs a human-reviewed label set.

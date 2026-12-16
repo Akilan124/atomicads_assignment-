@@ -14,4 +14,4 @@ cache/*
 !cache/.gitkeep
 
 # Generated outputs are kept in git: they are the assignment deliverables
-# (recommendations.csv, recommendation_report.md) and the evidence behind them.
+# (scored_matches.csv, scored_misses.csv, recommendations.csv) and their evidence.

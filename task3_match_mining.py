@@ -25,6 +25,9 @@ import time
 from typing import Dict, List
 
 from matcher import TargetMatcher
+from stage_provenance import (TASK1_CRITICAL_OUTPUTS, TASK3_CRITICAL_OUTPUTS,
+                              TASK3_MANIFEST, validate_stage_manifest,
+                              write_stage_manifest)
 from task2_rules import VALID_CRAWL_STATUSES, VALID_SCORED_FROM, uncertain_from_status
 from task3_outputs import write_task3_outputs
 from task3_rules import band_for, build_candidates, group_context, review_candidates
@@ -301,7 +304,8 @@ def build_url_records(inputs: Dict, task3_config: Dict) -> List[Dict]:
     Build one record per miss-log URL.
 
     A record holds only what Task 3 needs to judge a URL:
-        url, sampled_count, score, scored_from, band, uncertain, crawl_status, is_opaque
+        url, sampled_count, score, scored_from, band, uncertain, review_required,
+        crawl_status, is_opaque
 
     `uncertain` is True when Task 1 could not read the page, so the URL-only
     score is not proof of anything.
@@ -328,6 +332,7 @@ def build_url_records(inputs: Dict, task3_config: Dict) -> List[Dict]:
             "scored_from": scored_from,
             "band": band_for(score, task3_config),
             "uncertain": uncertain,
+            "review_required": bool(audit.get("review_required", False)),
             "crawl_status": crawl_status,
             "is_opaque": bool(audit.get("is_opaque", False)),
         })
@@ -337,6 +342,23 @@ def build_url_records(inputs: Dict, task3_config: Dict) -> List[Dict]:
 # --------------------------------------------------------------------------------------
 # Orchestration
 # --------------------------------------------------------------------------------------
+TASK3_OUTPUT_FILES = (
+    "task3_recommendations.csv",
+    "task3_candidate_audit.csv",
+    "task3_review_queue.csv",
+    "task3_report.md",
+    TASK3_MANIFEST,
+)
+
+
+def clear_task3_outputs(output_dir: str) -> None:
+    """Remove prior Task 3 artifacts so a failed run cannot look current."""
+    for name in TASK3_OUTPUT_FILES:
+        path = os.path.join(output_dir, name)
+        if os.path.exists(path):
+            os.remove(path)
+
+
 def run_task3(data_dir: str, output_dir: str, config: Dict) -> Dict:
     """
     Run the whole Task 3 audit: load, validate, group, decide, write.
@@ -353,6 +375,21 @@ def run_task3(data_dir: str, output_dir: str, config: Dict) -> Dict:
         ran                 False when the inputs did not validate
     """
     start = time.time()
+    clear_task3_outputs(output_dir)
+
+    provenance_errors = validate_stage_manifest(
+        output_dir, "task1", config, data_dir, TASK1_CRITICAL_OUTPUTS)
+    if provenance_errors:
+        return {
+            "ran": False,
+            "validation": {"valid": False, "errors": provenance_errors,
+                           "warnings": []},
+            "input_validation": {"valid": False, "errors": provenance_errors,
+                                 "warnings": []},
+            "candidates": [],
+            "review_count": 0,
+            "files": [],
+        }
 
     inputs = load_task3_inputs(data_dir, output_dir, config)
     if not inputs["validation"]["valid"]:
@@ -389,6 +426,14 @@ def run_task3(data_dir: str, output_dir: str, config: Dict) -> Dict:
     result = write_task3_outputs(records, candidates, review, inputs, output_dir,
                                  context, covered, matcher,
                                  elapsed_seconds=time.time() - start)
+    if result["validation"]["valid"]:
+        manifest_path = write_stage_manifest(
+            output_dir, "task3", config, data_dir, TASK3_CRITICAL_OUTPUTS)
+        result["files"].append(manifest_path)
+    else:
+        manifest_path = os.path.join(output_dir, TASK3_MANIFEST)
+        if os.path.exists(manifest_path):
+            os.remove(manifest_path)
     result["ran"] = True
     result["input_validation"] = inputs["validation"]
     result["candidates"] = candidates

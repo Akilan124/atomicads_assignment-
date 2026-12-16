@@ -8,6 +8,7 @@ hand. No network, no model, no Task 1 scoring.
 Run just this file:
     python -m pytest tests/test_task2_match_audit.py -v
 """
+import copy
 import csv
 import json
 import os
@@ -26,11 +27,15 @@ TEST_CONFIG = {
         "relevant_score_min": 70,
         "review_score_min": 40,
         "min_urls": 1,
+        "min_distinct_urls": 2,
         "min_sampled_count": 50,
+        "remove_requires_human_approval": True,
         "remove": {
             "min_irrelevant_traffic_share": 0.70,
             "max_relevant_traffic_share": 0.20,
+            "max_relevant_url_share": 0.20,
             "max_uncertain_traffic_share": 0.30,
+            "max_uncertain_url_share": 0.30,
         },
         "keep": {"min_relevant_traffic_share": 0.70},
         "child_section": {
@@ -471,6 +476,22 @@ class TestTask2Config:
         config["task2"]["remove"] = {"min_irrelevant_traffic_share": 0.7}
         errors = validate_task2_config(get_task2_config(config))
         assert any("task2.remove.max_relevant_traffic_share" in e for e in errors)
+
+    def test_invalid_thresholds_are_errors(self):
+        config = {"task2": copy.deepcopy(TEST_CONFIG["task2"])}
+        config["task2"]["min_distinct_urls"] = 0
+        config["task2"]["remove"]["max_relevant_url_share"] = 1.5
+        config["task2"]["remove_requires_human_approval"] = False
+        errors = validate_task2_config(get_task2_config(config))
+        assert any("min_distinct_urls" in e for e in errors)
+        assert any("max_relevant_url_share" in e for e in errors)
+        assert any("remove_requires_human_approval" in e for e in errors)
+
+    def test_a_one_page_child_threshold_is_rejected(self):
+        config = {"task2": copy.deepcopy(TEST_CONFIG["task2"])}
+        config["task2"]["child_section"]["min_urls"] = 1
+        errors = validate_task2_config(get_task2_config(config))
+        assert any("child_section.min_urls" in e for e in errors)
 
     def test_score_bands_fall_back_to_the_scoring_block(self):
         config = {"scoring": {"relevant_min": 65, "review_min": 35}, "task2": {}}

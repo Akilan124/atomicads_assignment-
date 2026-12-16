@@ -15,14 +15,14 @@ import os
 import pytest
 
 from matcher import TargetMatcher
-from recommendation_data import (
+from legacy.recommendation_data import (
     RECOMMENDATION_COLUMNS,
     UrlEvidence,
     calculate_candidate_metrics,
     load_recommendation_inputs,
 )
-from recommendation_outputs import validate_recommendations, write_recommendations_csv
-from recommendations import RecommendationEngine
+from legacy.recommendation_outputs import validate_recommendations, write_recommendations_csv
+from legacy.recommendations import RecommendationEngine
 
 
 # --------------------------------------------------------------------------------------

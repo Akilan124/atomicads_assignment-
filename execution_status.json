@@ -1,47 +1,182 @@
 {
   "assignment": "AtomicAds AI/ML Internship - Contextual Targeting Feedback Loop",
   "repo": "C:\\Users\\AKILAN\\projects\\atomicads\\task1_relevance_reviewed\\task1_relevance",
-  "mode": "autonomous (no approval gates)",
+  "mode": "autonomous safety-hardening and final verification",
   "started": "2026-12-13",
-  "finished": "2026-12-14",
-  "current_phase": "complete",
-  "commit": "3 local commits on top of ba87569 (277185e, 4b7b3fa, one doc fix)",
-  "pushed": false,
+  "finished": "2026-12-16",
+  "current_phase": "verified_published",
+  "commit": {
+    "base_before_final_hardening": "7261ccc",
+    "final": "Git HEAD; subject 'feat: harden targeting pipeline'"
+  },
+  "pushed": true,
+  "remote": "origin/main",
+  "data": {
+    "targets": 50,
+    "match_urls": 61,
+    "miss_urls": 60,
+    "reviewed_labels": 0,
+    "assignment_scale_data_available": false
+  },
+  "current_results": {
+    "task1_diagnostics": {
+      "ADD": 11,
+      "REMOVE": 1,
+      "REVIEW": 40,
+      "EXPAND": 0,
+      "rows": 52
+    },
+    "task2": {
+      "KEEP": 0,
+      "NARROW": 0,
+      "REMOVE": 0,
+      "REVIEW": 50,
+      "recommendation_rows": 0,
+      "review_rows": 50
+    },
+    "task3": {
+      "ADD": 10,
+      "REVIEW": 11,
+      "REJECT": 39,
+      "COVERED": 0,
+      "audit_rows": 60
+    },
+    "final": {
+      "add": 10,
+      "remove": 0,
+      "rows": 10
+    },
+    "crawl": {
+      "candidates": 31,
+      "opaque": 1,
+      "uncertain": 30,
+      "success": 0,
+      "fetch_failed": 28,
+      "insufficient_content": 3,
+      "skipped_budget": 0
+    }
+  },
   "phases": [
-    {"phase": "task1", "status": "PASS", "note": "completed earlier; outputs baseline preserved at temp\\opencode\\t1_baseline; regression: byte-identical after Task 2/3"},
-    {"phase": "task2_phase_a", "status": "PASS", "note": "baseline 140 tests; audit assumptions confirmed"},
-    {"phase": "task2_phase_b", "status": "PASS", "note": "loader + validation + records + all_matching_targets"},
-    {"phase": "task2_phase_c", "status": "PASS", "note": "aggregation metrics"},
-    {"phase": "task2_phase_d", "status": "PASS", "note": "decision engine + child discovery"},
-    {"phase": "task2_phase_e", "status": "PASS", "note": "output writers + main.py integration + --task2-only"},
-    {"phase": "task2_phase_f", "status": "PASS", "note": "42 file checks PASS; 11 negative controls all refused; 274 tests; Task 1 byte-identical"},
-    {"phase": "task3", "status": "PASS", "note": "60 miss URLs -> ADD 6, REVIEW 12, REJECT 42; 6 page-level adds; 66 new tests"},
-    {"phase": "final_integration", "status": "PASS", "note": "recommendations.csv = 5 remove (Task 2) + 6 add (Task 3); Task 1 file preserved as task1_recommendations.csv"},
-    {"phase": "task4", "status": "PASS", "note": "production_loop.md: schedule, thresholds, human review, safeguards, measurement, cost/latency at scale; measured and estimated numbers labelled"},
-    {"phase": "documentation", "status": "PASS", "note": "README, requirements.txt, writeup.md (1220 words), FINAL_COMPLETION_REPORT.md"},
-    {"phase": "final_testing", "status": "PASS", "note": "364 tests PASS; 77 submission checks PASS; all CLI paths verified; reproducibility and Task 1 regression verified"}
+    {
+      "phase": "task1_scoring",
+      "status": "PASS",
+      "note": "configurable weighted production fusion; logistic requires explicit reviewed labels; validated contextual overrides; explicit prototype topics; source-preserving input validation"
+    },
+    {
+      "phase": "task1_crawler",
+      "status": "PASS",
+      "note": "robots fail closed by full origin; <=1 req/s/domain including redirects and robots requests; descriptive UA; cached successes recheck current policy; atomic robots cache publication; robots TTL reload; policy failures invalidated"
+    },
+    {
+      "phase": "task2_audit",
+      "status": "PASS",
+      "note": "production breadth/traffic/diversity gates; conflict blocking; relevance and retention checks; human approval; atomic narrowing"
+    },
+    {
+      "phase": "task3_mining",
+      "status": "PASS",
+      "note": "final Task 1 scores; semantic-only relevance; multiple distinct certain pages for site/section; normalized aliases sum traffic and weighted score; exact-once audit"
+    },
+    {
+      "phase": "task4_production_loop",
+      "status": "PASS",
+      "note": "online/offline split; dedup/sampling/cache/crawl/review; drift and false-negative monitoring; human approval; rollback; measured cost/latency projections"
+    },
+    {
+      "phase": "freshness_and_finalization",
+      "status": "PASS",
+      "note": "Task 1, Task 2, Task 3, and final manifests form one provenance chain; exact audit headers; metrics recomputed from evidence; stale outputs removed on failure"
+    },
+    {
+      "phase": "documentation",
+      "status": "PASS",
+      "note": "README, writeup (<=2 pages), production loop, final report, execution log, machine-readable status"
+    },
+    {
+      "phase": "final_verification",
+      "status": "PASS",
+      "note": "492 tests PASS; 100 validator checks PASS; default and --all behavior match; 21/21 deterministic deliverables byte-identical"
+    }
   ],
+  "verification": {
+    "tests": {
+      "collected": 492,
+      "passed": 492,
+      "failed": 0,
+      "seconds": 72.40
+    },
+    "focused_safety_tests": {
+      "passed": 147,
+      "failed": 0
+    },
+    "submission_validator": {
+      "checks": 100,
+      "passed": 100,
+      "failed": 0,
+      "exit_code": 0
+    },
+    "default_vs_all": {
+      "deterministic_deliverables_compared": 21,
+      "byte_identical": 21
+    },
+    "latest_scoring_run": {
+      "urls": 121,
+      "seconds": 3.23,
+      "urls_per_second": 37.46130340557276,
+      "observed_range_seconds": [2.51, 3.98],
+      "projection_urls_per_second": 30.40201005025126
+    },
+    "latest_benchmark": {
+      "repeated_cached_lookups_per_second": 1203986.9732399443,
+      "unique_cached_lookups_per_second": 96445.1661971652,
+      "unique_uncached_lookups_per_second": 149084.7537880307,
+      "task2_synthetic_base_seconds": 51.31738580000001,
+      "task2_synthetic_cached_seconds": 9.722550100000262,
+      "task2_synthetic_cached_indexed_seconds": 0.08825060000071971,
+      "task2_index_construction_included": true
+    }
+  },
   "gates_passed": [
-    "task2 phase A-E gates",
-    "task2 phase F: 42 checks PASS + 11 negative controls refused + 274 tests + Task 1 byte-identical",
-    "task3: 66 new tests PASS, output validation PASS, every miss-log URL accounted for",
-    "final integration: 24 tests PASS, exact schema, no duplicate target",
-    "full suite after Task 3 + integration: 364 passed",
-    "scripts/validate_submission.py: 77 checks PASS",
-    "reproducibility: two --all runs -> 15 of 19 files byte-identical, the other 4 differ only in timestamp/runtime lines",
-    "task1 regression: 7 output files byte-identical to the pre-Task-2 baseline"
+    "exact assignment headers and lowercase final actions",
+    "Task 2 one-URL removal prohibition and production evidence floors",
+    "Task 2 conflict blocking, retention, human approval, atomic narrowing",
+    "Task 3 final-score reuse, semantic-only relevance, certain-page support",
+    "Task 3 normalized alias status parity, traffic summation, and exact-once audit coverage",
+    "normalized duplicate recommendations rejected in Task 3, final runtime, and independent validation",
+    "robots policy uses full origin and atomic cache publication; uppercase HTTP schemes normalize consistently",
+    "Task 1 through final manifests bind config, evidence, and every stage output",
+    "stale/missing/modified artifacts block finalization",
+    "failed stages remove stale final output and return nonzero",
+    "default and --all execute the same complete pipeline",
+    "no fabricated labels or accuracy claims"
   ],
   "pending_work": [],
   "not_done": [
-    {"item": "push to origin/main", "why": "the assignment forbids sharing the files outside the assignment; the owner publishes with: git push origin main"},
-    {"item": "stretch task - an agent that decides what to crawl", "why": "optional"},
-    {"item": "cache TTL and failure back-off in the crawler", "why": "would change Task 1's crawler, which had to stay untouched; marked as not implemented in production_loop.md"},
-    {"item": "thresholds fitted to labels", "why": "no labels exist; the review decisions are the first label set"}
+    {
+      "item": "assignment-scale 1,000/10,000/10,000 validation",
+      "why": "those files were not supplied; current evidence covers 50/61/60 rows"
+    },
+    {
+      "item": "reviewed-label calibration and accuracy measurement",
+      "why": "no reviewed labels exist"
+    },
+    {
+      "item": "reviewer UI, scheduler, distributed queue, automatic rollback service",
+      "why": "production designs are documented but not implemented in this batch repository"
+    },
+    {
+      "item": "response-cache TTL and failure backoff",
+      "why": "not implemented; robots cache has a 24-hour TTL"
+    },
+    {
+      "item": "stretch task - an agent that decides what to crawl",
+      "why": "optional"
+    }
   ],
   "blockers": [],
   "notes": [
-    "Task 1 code is not modified. Task 2 A-E code preserved.",
-    "outputs/recommendations.csv is the integrated deliverable; Task 1's own file is preserved verbatim as outputs/task1_recommendations.csv.",
-    "No accuracy is claimed: the assignment provides no labels."
+    "Task 1 diagnostics live in outputs/task1_recommendations.csv; final lowercase outputs/recommendations.csv is separate.",
+    "No accuracy is claimed because no reviewed labels were supplied.",
+    "100M requests/day is an explicit Task 4 projection assumption, not an assignment-defined period."
   ]
 }

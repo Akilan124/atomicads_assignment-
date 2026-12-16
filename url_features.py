@@ -7,13 +7,85 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import List, Optional
+from typing import Callable, Iterable, List, Mapping, Optional, Tuple
 from urllib.parse import urlparse
 
-import yaml
+from config_loader import load_config
 
 # Resolved from this file so the code runs from any working directory.
 DEFAULT_CONFIG_PATH = str(Path(__file__).resolve().parent / "config" / "campaign.yaml")
+
+# Common URL compounds that otherwise survive as one unrelated token. These are
+# tokenization rules, not relevance terms: a phrase still needs to be present in
+# the lexicon before it can affect a score.
+DEFAULT_COMPOUND_TOKENS = {
+    "homebuyer": ("home", "buyer"),
+    "homebuilder": ("home", "builder"),
+    "preapproval": ("pre", "approval"),
+    "prequalification": ("pre", "qualification"),
+}
+
+
+def resolve_positive_overrides(
+    config: dict,
+    normalize: Callable[[str], List[str]],
+) -> List[Tuple[str, str]]:
+    """Normalize overrides and reject any that cannot resolve positively."""
+    override_entries: List[Tuple[str, str]] = []
+    for raw_override in config.get("positive_overrides", []):
+        if not isinstance(raw_override, str):
+            raise ValueError("positive overrides must be phrase strings")
+        tokens = normalize(raw_override)
+        if not tokens:
+            raise ValueError(f"positive override '{raw_override}' is empty after normalization")
+        override_entries.append((raw_override, " ".join(tokens)))
+
+    positive_keys = set()
+    negative_keys = set()
+    for is_negative, groups in (
+        (False, config.get("positive_phrases", {})),
+        (True, config.get("negative_phrases", {})),
+    ):
+        for data in groups.values():
+            for raw in data.get("phrases", []):
+                tokens = normalize(raw)
+                if not tokens:
+                    continue
+                key = " ".join(tokens)
+                (negative_keys if is_negative else positive_keys).add(key)
+
+    unresolved = [
+        raw for raw, key in override_entries
+        if key not in positive_keys or key in negative_keys
+    ]
+    if unresolved:
+        raise ValueError(
+            "positive override(s) do not resolve to positive lexicon phrases: "
+            + ", ".join(unresolved)
+        )
+    return override_entries
+
+
+def parse_prototype_entries(
+    entries: Iterable[object],
+    kind: str,
+) -> Tuple[List[str], List[str]]:
+    """Parse prototype text and optional explicit topic metadata."""
+    texts: List[str] = []
+    topics: List[str] = []
+    for entry in entries:
+        if isinstance(entry, Mapping):
+            text = str(entry.get("text", "")).strip()
+            topic = str(entry.get("topic", "")).strip()
+        elif isinstance(entry, str):
+            text, topic = entry.strip(), ""
+        else:
+            raise ValueError(f"{kind} prototype entries must be text strings or mappings")
+        if not text:
+            raise ValueError(f"{kind} prototype text cannot be empty")
+        texts.append(text)
+        topics.append(topic)
+    return texts, topics
 
 
 @dataclass
@@ -36,8 +108,7 @@ class URLParser:
 
     def __init__(self, config_path: str = DEFAULT_CONFIG_PATH, config: Optional[dict] = None):
         if config is None:
-            with open(config_path, "r") as f:
-                config = yaml.safe_load(f)
+            config = load_config(config_path)
         self.config = config
 
         tok_config = self.config.get("tokenization", {})
@@ -45,9 +116,24 @@ class URLParser:
         self.keep_words = set(tok_config.get("keep_words", []))
         self.generic_tokens = set(tok_config.get("generic_tokens", []))
         self.remove_patterns = [re.compile(p) for p in tok_config.get("remove_patterns", [])]
+        self.compound_tokens = self._load_compound_tokens(tok_config.get("compound_tokens", {}))
         self.opaque_threshold = self.config.get("scoring", {}).get("opaque_token_threshold", 2)
         self.include_domain = self.config.get("include_domain_in_text", True)
         self.text_template = self.config.get("text_template", "{section_tokens} {slug_tokens}. site: {domain_words}")
+
+    @staticmethod
+    def _load_compound_tokens(raw: dict) -> dict:
+        """Load configured compound expansions over safe built-in defaults."""
+        compounds = {key: tuple(value) for key, value in DEFAULT_COMPOUND_TOKENS.items()}
+        for key, value in (raw or {}).items():
+            if isinstance(value, str):
+                expansion = tuple(value.lower().split())
+            elif isinstance(value, (list, tuple)):
+                expansion = tuple(str(part).lower() for part in value)
+            else:
+                expansion = ()
+            compounds[str(key).lower()] = expansion
+        return compounds
 
     def _clean_token(self, token: str, filter_generic: bool = True) -> Optional[str]:
         """Clean a single token, return None if it should be dropped."""
@@ -76,18 +162,37 @@ class URLParser:
 
         return token_lower
 
+    def _expand_compound(self, token: str) -> List[str]:
+        """Expand known compounds, including simple plural forms."""
+        expansion = self.compound_tokens.get(token)
+        if expansion is None and len(token) > 4 and token.endswith("s"):
+            singular = token[:-1]
+            singular_expansion = self.compound_tokens.get(singular)
+            if singular_expansion:
+                expansion = singular_expansion[:-1] + (singular_expansion[-1] + "s",)
+        return list(expansion or (token,))
+
+    def _clean_tokens(self, tokens: List[str], filter_generic: bool = True) -> List[str]:
+        """Clean tokens, then expand known compounds."""
+        cleaned: List[str] = []
+        for token in tokens:
+            clean = self._clean_token(token, filter_generic=filter_generic)
+            if clean:
+                cleaned.extend(self._expand_compound(clean))
+        return cleaned
+
     def tokenize_text(self, text: str) -> List[str]:
         """
         Tokenize free text (a lexicon phrase or crawled title/headings) with the
         SAME cleaning as URL path tokens, so phrases and text always compare like with like.
         """
         parts = re.split(r"[^a-z0-9]+", text.lower())
-        return [t for t in (self._clean_token(p) for p in parts if p) if t]
+        return self._clean_tokens([p for p in parts if p])
 
     def _split_segment(self, segment: str) -> List[str]:
         """Split a path segment on / - _ ."""
         # Split on separators
-        parts = re.split(r"[/\-_\.]", segment)
+        parts = re.split(r"[/\-_\.\s]+", segment)
         return [p for p in parts if p]
 
     def _extract_domain_words(self, domain: str) -> List[str]:
@@ -102,17 +207,18 @@ class URLParser:
         for part in main_parts:
             words.extend(self._split_segment(part))
         # For domain words, don't filter generic tokens (subdomains like "news" are meaningful)
-        return [w for w in (self._clean_token(w, filter_generic=False) for w in words) if w]
+        return self._clean_tokens(words, filter_generic=False)
 
     def parse(self, url: str) -> URLFeatures:
         """Parse a URL into features."""
         original = url.strip()
 
-        # Add scheme if missing for urlparse
-        if not original.startswith(("http://", "https://")):
-            parsed = urlparse("https://" + original)
+        # Add a scheme if missing for urlparse; HTTP(S) scheme case is ignored.
+        scheme, separator, rest = original.partition("://")
+        if separator and scheme.lower() in ("http", "https"):
+            parsed = urlparse(f"{scheme.lower()}://{rest}")
         else:
-            parsed = urlparse(original)
+            parsed = urlparse("https://" + original)
 
         domain = parsed.netloc.lower()
         # Remove www.
@@ -136,7 +242,7 @@ class URLParser:
 
         for i, segment in enumerate(path_segments):
             seg_tokens = self._split_segment(segment)
-            cleaned = [t for t in (self._clean_token(t) for t in seg_tokens) if t]
+            cleaned = self._clean_tokens(seg_tokens)
             all_path_tokens.extend(cleaned)
 
             if i < len(path_segments) - 1:

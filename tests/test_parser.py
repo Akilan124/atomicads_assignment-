@@ -33,6 +33,12 @@ class TestURLParser:
         features = parser.parse("www.example.com/path")
         assert features.domain == "example.com"
 
+    def test_uppercase_scheme_is_parsed(self, parser):
+        """HTTP(S) scheme case does not change the parsed host or path."""
+        features = parser.parse("HTTPS://WWW.EXAMPLE.COM/Real-Estate/Guide")
+        assert features.domain == "example.com"
+        assert features.path_segments == ["Real-Estate", "Guide"]
+
     def test_subdomain_preserved(self, parser):
         """Subdomains stay distinct (Section 4.2)."""
         features = parser.parse("news.example.com/article")

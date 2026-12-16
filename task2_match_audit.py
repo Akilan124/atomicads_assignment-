@@ -40,9 +40,12 @@ import time
 from typing import Dict, List
 
 from matcher import TargetMatcher
+from stage_provenance import (TASK1_CRITICAL_OUTPUTS, TASK2_CRITICAL_OUTPUTS,
+                              TASK2_MANIFEST, validate_stage_manifest,
+                              write_stage_manifest)
 from task2_outputs import write_task2_outputs
-from task2_rules import (VALID_CRAWL_STATUSES, VALID_SCORED_FROM, analyze_target,
-                         band_of, uncertain_from_status)
+from task2_rules import (VALID_CRAWL_STATUSES, VALID_SCORED_FROM, Task2Index,
+                         analyze_target, band_of, uncertain_from_status)
 
 # Columns each input file must have.
 REQUIRED_COLUMNS = {
@@ -53,10 +56,13 @@ REQUIRED_COLUMNS = {
 
 # The config keys the engine needs. These are key names, not thresholds.
 REQUIRED_TASK2_KEYS = ["relevant_score_min", "review_score_min", "min_urls",
-                       "min_sampled_count", "remove", "keep", "child_section"]
+                       "min_distinct_urls", "min_sampled_count",
+                       "remove_requires_human_approval", "remove", "keep",
+                       "child_section"]
 REQUIRED_TASK2_SECTIONS = {
     "remove": ["min_irrelevant_traffic_share", "max_relevant_traffic_share",
-               "max_uncertain_traffic_share"],
+               "max_relevant_url_share", "max_uncertain_traffic_share",
+               "max_uncertain_url_share"],
     "keep": ["min_relevant_traffic_share"],
     "child_section": ["min_urls", "min_sampled_count", "min_relevant_traffic_share",
                       "max_uncertain_traffic_share", "min_parent_relevant_traffic_retained"],
@@ -85,7 +91,7 @@ def get_task2_config(config: Dict) -> Dict:
 
 
 def validate_task2_config(task2: Dict) -> List[str]:
-    """Check that every threshold Task 2 needs is configured."""
+    """Check that every threshold Task 2 needs is configured and valid."""
     errors: List[str] = []
     for key in REQUIRED_TASK2_KEYS:
         if key not in task2:
@@ -97,6 +103,62 @@ def validate_task2_config(task2: Dict) -> List[str]:
         for key in keys:
             if key not in block:
                 errors.append(f"config: task2.{section}.{key} is missing")
+    if (task2.get("remove_requires_human_approval") is not True):
+        errors.append("config: task2.remove_requires_human_approval must be true")
+
+    def check_int(path: str, value, minimum: int) -> None:
+        if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
+            errors.append(f"config: {path} must be an integer >= {minimum}")
+
+    def check_share(path: str, value) -> None:
+        if (isinstance(value, bool) or not isinstance(value, (int, float))
+                or not 0.0 <= float(value) <= 1.0):
+            errors.append(f"config: {path} must be a number from 0 to 1")
+
+    if "relevant_score_min" in task2:
+        value = task2["relevant_score_min"]
+        if (isinstance(value, bool) or not isinstance(value, int)
+                or not 0 <= value <= 100):
+            errors.append("config: task2.relevant_score_min must be an integer in 0..100")
+    if "review_score_min" in task2:
+        value = task2["review_score_min"]
+        if (isinstance(value, bool) or not isinstance(value, int)
+                or not 0 <= value <= 100):
+            errors.append("config: task2.review_score_min must be an integer in 0..100")
+    if (isinstance(task2.get("relevant_score_min"), int)
+            and isinstance(task2.get("review_score_min"), int)
+            and task2["review_score_min"] >= task2["relevant_score_min"]):
+        errors.append("config: task2.review_score_min must be below relevant_score_min")
+    if "min_urls" in task2:
+        check_int("task2.min_urls", task2["min_urls"], 1)
+    if "min_distinct_urls" in task2:
+        check_int("task2.min_distinct_urls", task2["min_distinct_urls"], 1)
+    if (isinstance(task2.get("min_urls"), int)
+            and isinstance(task2.get("min_distinct_urls"), int)
+            and task2["min_distinct_urls"] < task2["min_urls"]):
+        errors.append("config: task2.min_distinct_urls must be at least task2.min_urls")
+    if "min_sampled_count" in task2:
+        check_int("task2.min_sampled_count", task2["min_sampled_count"], 0)
+
+    share_paths = {
+        "remove": ("min_irrelevant_traffic_share", "max_relevant_traffic_share",
+                   "max_relevant_url_share", "max_uncertain_traffic_share",
+                   "max_uncertain_url_share"),
+        "keep": ("min_relevant_traffic_share",),
+        "child_section": ("min_relevant_traffic_share", "max_uncertain_traffic_share",
+                          "min_parent_relevant_traffic_retained"),
+    }
+    for section, keys in share_paths.items():
+        block = task2.get(section) or {}
+        for key in keys:
+            if key in block:
+                check_share(f"task2.{section}.{key}", block[key])
+    child = task2.get("child_section") or {}
+    if "min_urls" in child:
+        # One page can never become a supported section, even in test mode.
+        check_int("task2.child_section.min_urls", child["min_urls"], 2)
+    if "min_sampled_count" in child:
+        check_int("task2.child_section.min_sampled_count", child["min_sampled_count"], 0)
     return errors
 
 
@@ -355,6 +417,7 @@ def build_url_records(inputs: Dict, task2_config: Dict) -> List[Dict]:
             "matched_target": (row.get("matched_target") or "").strip(),
             "band": band_of(score, task2_config),
             "uncertain": uncertain,
+            "review_required": bool(audit.get("review_required", False)),
             "crawl_status": crawl_status,
             "is_opaque": bool(audit.get("is_opaque", False)),
         })
@@ -364,6 +427,23 @@ def build_url_records(inputs: Dict, task2_config: Dict) -> List[Dict]:
 # --------------------------------------------------------------------------------------
 # Orchestration
 # --------------------------------------------------------------------------------------
+TASK2_OUTPUT_FILES = (
+    "task2_recommendations.csv",
+    "task2_target_audit.csv",
+    "task2_review_queue.csv",
+    "task2_report.md",
+    TASK2_MANIFEST,
+)
+
+
+def clear_task2_outputs(output_dir: str) -> None:
+    """Remove prior Task 2 artifacts so a failed run cannot look current."""
+    for name in TASK2_OUTPUT_FILES:
+        path = os.path.join(output_dir, name)
+        if os.path.exists(path):
+            os.remove(path)
+
+
 def run_task2(data_dir: str, output_dir: str, config: Dict) -> Dict:
     """
     Run the whole Task 2 audit: load, validate, aggregate, decide, write.
@@ -383,6 +463,24 @@ def run_task2(data_dir: str, output_dir: str, config: Dict) -> Dict:
         ran                 False when the inputs did not validate
     """
     start = time.time()
+    clear_task2_outputs(output_dir)
+
+    provenance_errors = validate_stage_manifest(
+        output_dir, "task1", config, data_dir, TASK1_CRITICAL_OUTPUTS)
+    if provenance_errors:
+        return {
+            "ran": False,
+            "validation": {"valid": False, "errors": provenance_errors,
+                           "warnings": []},
+            "input_validation": {"valid": False, "errors": provenance_errors,
+                                 "warnings": []},
+            "decision_counts": {},
+            "targets_evaluated": 0,
+            "recommendation_count": 0,
+            "review_count": 0,
+            "audit_rows": 0,
+            "files": [],
+        }
 
     inputs = load_task2_inputs(data_dir, output_dir, config)
     if not inputs["validation"]["valid"]:
@@ -407,12 +505,23 @@ def run_task2(data_dir: str, output_dir: str, config: Dict) -> Dict:
     matcher = TargetMatcher(os.path.join(data_dir, "target_list.csv"),
                             lowercase_path=(config.get("matcher") or {}).get("lowercase_path", False))
 
+    # Build lookup indexes once. Without this, every target repeated the same
+    # URL-prefix work and the audit grew quadratically with the data.
+    index = Task2Index(records, inputs["target_list"], matcher)
     analyses = [analyze_target(target, records, inputs["target_list"],
-                               inputs["task2_config"], matcher)
+                               inputs["task2_config"], matcher, index)
                 for target in inputs["target_list"]]
 
     result = write_task2_outputs(analyses, inputs, output_dir,
                                  elapsed_seconds=time.time() - start)
+    if result["validation"]["valid"]:
+        manifest_path = write_stage_manifest(
+            output_dir, "task2", config, data_dir, TASK2_CRITICAL_OUTPUTS)
+        result["files"].append(manifest_path)
+    else:
+        manifest_path = os.path.join(output_dir, TASK2_MANIFEST)
+        if os.path.exists(manifest_path):
+            os.remove(manifest_path)
     result["ran"] = True
     result["input_validation"] = inputs["validation"]
     return result

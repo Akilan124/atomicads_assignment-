@@ -19,9 +19,17 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import yaml  # noqa: E402
-
+from config_loader import load_config  # noqa: E402
 from matcher import TargetMatcher  # noqa: E402
+from stage_provenance import (FINAL_CRITICAL_OUTPUTS, TASK1_CRITICAL_OUTPUTS,  # noqa: E402
+                              TASK2_CRITICAL_OUTPUTS, TASK3_CRITICAL_OUTPUTS,
+                              validate_stage_manifest)
+from task2_outputs import AUDIT_COLUMNS as TASK2_AUDIT_COLUMNS  # noqa: E402
+from task2_outputs import REVIEW_COLUMNS as TASK2_REVIEW_COLUMNS  # noqa: E402
+from task3_outputs import CANDIDATE_COLUMNS as TASK3_CANDIDATE_COLUMNS  # noqa: E402
+from task3_outputs import REVIEW_COLUMNS as TASK3_REVIEW_COLUMNS  # noqa: E402
+from task3_outputs import (expected_recommendation_metrics,  # noqa: E402
+                           validate_alias_status_consistency)
 
 REQUIRED_FILES = [
     "scored_matches.csv",
@@ -36,6 +44,10 @@ REQUIRED_FILES = [
     "task3_review_queue.csv",
     "task3_report.md",
     "task1_recommendations.csv",
+    "task1_manifest.json",
+    "task2_manifest.json",
+    "task3_manifest.json",
+    "final_manifest.json",
 ]
 
 MATCH_HEADER = ["url", "score", "scored_from", "reason", "matched_target"]
@@ -76,6 +88,19 @@ def read_log(path):
         return {row["url"].strip(): int(row["sampled_count"]) for row in csv.DictReader(f)}
 
 
+def validate_stage_freshness(checks, data_dir, output_dir, config):
+    """Every published stage must be bound to current inputs and config."""
+    for stage, critical_outputs in (
+            ("task1", TASK1_CRITICAL_OUTPUTS),
+            ("task2", TASK2_CRITICAL_OUTPUTS),
+            ("task3", TASK3_CRITICAL_OUTPUTS),
+            ("final", FINAL_CRITICAL_OUTPUTS)):
+        errors = validate_stage_manifest(
+            output_dir, stage, config, data_dir, critical_outputs)
+        checks.check(f"{stage} artifacts are fresh and unmodified", not errors,
+                     "; ".join(errors) if errors else "hashes match")
+
+
 def validate_task1_outputs(checks, data_dir, output_dir, target_list, matcher):
     """The two scored files: every input URL exactly once, valid scores, right reason."""
     match_log = read_log(os.path.join(data_dir, "match_log.csv"))
@@ -83,6 +108,8 @@ def validate_task1_outputs(checks, data_dir, output_dir, target_list, matcher):
 
     rows, header = read_csv(os.path.join(output_dir, "scored_matches.csv"))
     checks.check("scored_matches.csv header is exact", header == MATCH_HEADER, str(header))
+    if header != MATCH_HEADER:
+        return match_log, miss_log
     urls = [row["url"] for row in rows]
     checks.check("scored_matches.csv has every match-log URL exactly once",
                  sorted(urls) == sorted(match_log) and len(urls) == len(set(urls)),
@@ -105,6 +132,8 @@ def validate_task1_outputs(checks, data_dir, output_dir, target_list, matcher):
 
     rows, header = read_csv(os.path.join(output_dir, "scored_misses.csv"))
     checks.check("scored_misses.csv header is exact", header == MISS_HEADER, str(header))
+    if header != MISS_HEADER:
+        return match_log, miss_log
     urls = [row["url"] for row in rows]
     checks.check("scored_misses.csv has every miss-log URL exactly once",
                  sorted(urls) == sorted(miss_log) and len(urls) == len(set(urls)),
@@ -123,6 +152,10 @@ def validate_task2_outputs(checks, data_dir, output_dir, target_list, config):
     """Task 2: audit rows, recommendation rows, review queue and the report."""
     task2_config = config.get("task2") or {}
     audit_rows, audit_header = read_csv(os.path.join(output_dir, "task2_target_audit.csv"))
+    checks.check("task2_target_audit.csv header is exact",
+                 audit_header == TASK2_AUDIT_COLUMNS, str(audit_header))
+    if audit_header != TASK2_AUDIT_COLUMNS:
+        return audit_rows, [], []
     checks.check("task2_target_audit.csv has one row per target",
                  [r["target"] for r in audit_rows] == target_list,
                  f"{len(audit_rows)} rows vs {len(target_list)} targets")
@@ -131,12 +164,16 @@ def validate_task2_outputs(checks, data_dir, output_dir, target_list, config):
     bad = [r["target"] for r in audit_rows if r["level"] not in VALID_LEVELS]
     checks.check("task2_target_audit.csv levels are valid", not bad, f"{len(bad)} bad")
     bad = [r["target"] for r in audit_rows
-           if not (r["url_count"].isdigit() and r["sampled_count"].isdigit())]
+           if not (r["url_count"].isdigit() and r["distinct_url_count"].isdigit()
+                   and r["sampled_count"].isdigit()
+                   and r.get("conflict_url_count", "0").isdigit())]
     checks.check("task2_target_audit.csv counts are integers", not bad, f"{len(bad)} bad")
 
     rec_rows, rec_header = read_csv(os.path.join(output_dir, "task2_recommendations.csv"))
     checks.check("task2_recommendations.csv header is the assignment schema",
                  rec_header == RECOMMENDATION_HEADER, str(rec_header))
+    if rec_header != RECOMMENDATION_HEADER:
+        return audit_rows, rec_rows, []
     checks.check("task2_recommendations.csv only has add/remove rows",
                  all(r["action"] in VALID_ACTIONS for r in rec_rows),
                  f"{len(rec_rows)} rows")
@@ -155,15 +192,31 @@ def validate_task2_outputs(checks, data_dir, output_dir, target_list, config):
                 if r["action"] == "add" and r["target"] in target_list]
     checks.check("no task2 add target is already on the target list", not existing,
                  f"{len(existing)} existing")
+    missing_approval = [r["target"] for r in rec_rows
+                         if r["action"] == "remove"
+                         and "human approval" not in r["reason"].lower()]
+    checks.check("every task2 removal states that human approval is required",
+                 not missing_approval, f"{len(missing_approval)} missing")
 
     # every REMOVE in the audit has exactly one remove row, and its numbers are
     # the covered numbers from the audit row
     audit_by_target = {r["target"]: r for r in audit_rows}
-    remove_targets = {r["target"] for r in audit_rows if r["decision"] == "REMOVE"}
+    remove_targets = {r["target"] for r in audit_rows
+                      if r["decision"] in ("REMOVE", "NARROW")}
     row_targets = {r["target"] for r in rec_rows if r["action"] == "remove"}
-    checks.check("every REMOVE target has a remove row, and no other target does",
+    checks.check("every REMOVE or NARROW target has a remove row, and no other target does",
                  remove_targets == row_targets,
                  f"{len(remove_targets)} removals, {len(row_targets)} rows")
+    expected_child_adds = {
+        child.strip()
+        for audit in audit_rows if audit["decision"] == "NARROW"
+        for child in (audit.get("supported_children") or "").split(";")
+        if child.strip()
+    }
+    actual_child_adds = {r["target"] for r in rec_rows if r["action"] == "add"}
+    checks.check("every NARROW has one add row for each supported child",
+                 actual_child_adds == expected_child_adds,
+                 f"{len(actual_child_adds)} adds vs {len(expected_child_adds)} children")
     mismatched = []
     for row in rec_rows:
         if row["action"] != "remove":
@@ -184,6 +237,10 @@ def validate_task2_outputs(checks, data_dir, output_dir, target_list, config):
                  f"{len(keep_review)} bad")
 
     review_rows, review_header = read_csv(os.path.join(output_dir, "task2_review_queue.csv"))
+    checks.check("task2_review_queue.csv header is exact",
+                 review_header == TASK2_REVIEW_COLUMNS, str(review_header))
+    if review_header != TASK2_REVIEW_COLUMNS:
+        return audit_rows, rec_rows, review_rows
     review_targets = {r["target"] for r in audit_rows if r["decision"] == "REVIEW"}
     checks.check("the review queue holds exactly the REVIEW targets",
                  {r["target"] for r in review_rows} == review_targets,
@@ -192,17 +249,56 @@ def validate_task2_outputs(checks, data_dir, output_dir, target_list, config):
                  all(r["reason_for_review"].strip() and r["missing_evidence"].strip()
                      and r["what_to_check"].strip() for r in review_rows))
 
-    # evidence: a remove row must sit on the traffic that the audit row reports
+    # Evidence safety: every judged removal/narrowing must satisfy the
+    # configured breadth, traffic, relevance, confidence and diversity gates.
     evidence_bad = []
-    for row in rec_rows:
-        if row["action"] != "remove":
+    min_urls = task2_config["min_urls"]
+    min_distinct = max(2, task2_config["min_distinct_urls"])
+    min_sampled = task2_config["min_sampled_count"]
+    remove_cfg = task2_config["remove"]
+    for row in audit_rows:
+        if row["decision"] not in ("REMOVE", "NARROW"):
             continue
-        audit = audit_by_target.get(row["target"])
-        if audit and float(audit["relevant_traffic_share"] or 0) > \
-                task2_config["remove"]["max_relevant_traffic_share"]:
-            evidence_bad.append(row["target"])
-    checks.check("no remove row contradicts the remove thresholds", not evidence_bad,
-                 f"{len(evidence_bad)} bad")
+        reasons = []
+        if int(row["url_count"]) < min_urls:
+            reasons.append("url_count")
+        if int(row["distinct_url_count"]) < min_distinct:
+            reasons.append("distinct_url_count")
+        if int(row["sampled_count"]) < min_sampled:
+            reasons.append("sampled_count")
+        if int(row.get("conflict_url_count", "0")):
+            reasons.append("conflicting_evidence")
+        if row["decision"] == "REMOVE":
+            if float(row["irrelevant_traffic_share"] or 0) < \
+                    remove_cfg["min_irrelevant_traffic_share"]:
+                reasons.append("irrelevant_traffic_share")
+            if float(row["relevant_traffic_share"] or 0) > \
+                    remove_cfg["max_relevant_traffic_share"]:
+                reasons.append("relevant_traffic_share")
+            if float(row["relevant_url_share"] or 0) > \
+                    remove_cfg["max_relevant_url_share"]:
+                reasons.append("relevant_url_share")
+            if float(row["uncertain_traffic_share"] or 0) > \
+                    remove_cfg["max_uncertain_traffic_share"]:
+                reasons.append("uncertain_traffic_share")
+            if float(row["uncertain_url_share"] or 0) > \
+                    remove_cfg["max_uncertain_url_share"]:
+                reasons.append("uncertain_url_share")
+        if row["decision"] == "NARROW":
+            child_cfg = task2_config["child_section"]
+            retention_threshold = child_cfg["min_parent_relevant_traffic_retained"]
+            if float(row["retained"] or 0) < retention_threshold:
+                reasons.append("retained_relevant_traffic")
+            if float(row["retained_non_irrelevant_traffic_share"] or 0) < \
+                    retention_threshold:
+                reasons.append("retained_non_irrelevant_traffic")
+            if float(row["unresolved_outside_children_traffic_share"] or 0) > \
+                    child_cfg["max_uncertain_traffic_share"]:
+                reasons.append("unresolved_outside_children_traffic")
+        if reasons:
+            evidence_bad.append(f"{row['target']} ({','.join(reasons)})")
+    checks.check("every removal or narrowing satisfies the Task 2 safety gates",
+                 not evidence_bad, f"{len(evidence_bad)} bad")
 
     report = open(os.path.join(output_dir, "task2_report.md"), encoding="utf-8").read()
     for needle in ("audit records ignored", "Single-URL evidence", "unvalidated placeholders",
@@ -211,18 +307,23 @@ def validate_task2_outputs(checks, data_dir, output_dir, target_list, config):
 
     # the low-evidence removals must be named in the report
     single = [r["target"] for r in audit_rows
-              if r["decision"] == "REMOVE" and r["url_count_covered"] == "1"]
+              if r["decision"] in ("REMOVE", "NARROW")
+              and int(r["distinct_url_count"]) < 2]
     missing = [t for t in single if t not in report]
     checks.check("every single-URL removal is named in the report", not missing,
                  f"{len(single)} single-URL removals, {len(missing)} unnamed")
     return audit_rows, rec_rows, review_rows
 
 
-def validate_task3_outputs(checks, data_dir, output_dir, target_list, matcher):
+def validate_task3_outputs(checks, data_dir, output_dir, target_list, matcher, config):
     """Task 3: the candidate audit, the add rows and the review queue."""
     miss_log = read_log(os.path.join(data_dir, "miss_log.csv"))
 
     audit_rows, audit_header = read_csv(os.path.join(output_dir, "task3_candidate_audit.csv"))
+    checks.check("task3_candidate_audit.csv header is exact",
+                 audit_header == TASK3_CANDIDATE_COLUMNS, str(audit_header))
+    if audit_header != TASK3_CANDIDATE_COLUMNS:
+        return audit_rows, [], []
     checks.check("task3_candidate_audit.csv holds every miss-log URL exactly once",
                  sorted(row["url"] for row in audit_rows) == sorted(miss_log)
                  and len(audit_rows) == len(set(row["url"] for row in audit_rows)),
@@ -230,6 +331,9 @@ def validate_task3_outputs(checks, data_dir, output_dir, target_list, matcher):
     bad = [row["url"] for row in audit_rows
            if row["status"] not in ("ADD", "REVIEW", "REJECT", "COVERED")]
     checks.check("task3_candidate_audit.csv statuses are valid", not bad, f"{len(bad)} bad")
+    alias_errors = validate_alias_status_consistency(audit_rows, matcher)
+    checks.check("normalized Task 3 aliases share one status and merged evidence state",
+                 not alias_errors, f"{len(alias_errors)} bad")
     bad = [row["url"] for row in audit_rows if not row["reason"].strip()]
     checks.check("task3_candidate_audit.csv every row has a reason", not bad, f"{len(bad)} empty")
     no_evidence = [row["url"] for row in audit_rows
@@ -243,6 +347,8 @@ def validate_task3_outputs(checks, data_dir, output_dir, target_list, matcher):
     rec_rows, rec_header = read_csv(os.path.join(output_dir, "task3_recommendations.csv"))
     checks.check("task3_recommendations.csv header is the assignment schema",
                  rec_header == RECOMMENDATION_HEADER, str(rec_header))
+    if rec_header != RECOMMENDATION_HEADER:
+        return audit_rows, rec_rows, []
     checks.check("task3_recommendations.csv only has add rows",
                  all(row["action"] == "add" for row in rec_rows), f"{len(rec_rows)} rows")
     checks.check("task3_recommendations.csv levels are valid",
@@ -250,10 +356,13 @@ def validate_task3_outputs(checks, data_dir, output_dir, target_list, matcher):
     checks.check("task3_recommendations.csv numbers are integers",
                  all(row["score"].isdigit() and row["url_count"].isdigit()
                      and row["sampled_count"].isdigit() for row in rec_rows))
+    normalized_rec_targets = [matcher.normalize(row["target"]) for row in rec_rows]
     checks.check("task3_recommendations.csv has no duplicate target",
-                 len({row["target"] for row in rec_rows}) == len(rec_rows),
+                 len(set(normalized_rec_targets)) == len(rec_rows),
                  f"{len(rec_rows)} rows")
-    existing = [row["target"] for row in rec_rows if row["target"] in target_list]
+    normalized_target_list = {matcher.normalize(target) for target in target_list}
+    existing = [row["target"] for row in rec_rows
+                if matcher.normalize(row["target"]) in normalized_target_list]
     checks.check("no task3 add target is already on the target list", not existing,
                  f"{len(existing)} existing")
     covered = [row["target"] for row in rec_rows
@@ -261,13 +370,92 @@ def validate_task3_outputs(checks, data_dir, output_dir, target_list, matcher):
     checks.check("no task3 add target is already covered by an existing entry",
                  not covered, f"{len(covered)} covered")
 
-    # a page-level entry must not be the whole domain: one page is not enough
-    over_broad = [row["target"] for row in rec_rows
-                  if row["level"] in ("site", "section") and int(row["url_count"]) < 2]
-    checks.check("no site or section is proposed on the strength of one page",
-                 not over_broad, f"{len(over_broad)} bad")
+    # Every recommendation must be traceable to ADD audit evidence, and its
+    # population metrics must match that evidence. Alias spellings are folded
+    # into one logical page, with traffic summed exactly once.
+    trace_bad = []
+    recommendation_targets = {matcher.normalize(row["target"]) for row in rec_rows}
+    for row in rec_rows:
+        normalized_target = matcher.normalize(row["target"])
+        evidence = [audit for audit in audit_rows
+                    if audit["status"] == "ADD"
+                    and matcher.normalize(audit["recommended_target"]) == normalized_target
+                    and audit["recommended_level"] == row["level"]]
+        if not evidence:
+            trace_bad.append(f"{row['target']} (no ADD audit evidence)")
+            continue
+
+        try:
+            expected = expected_recommendation_metrics(row, audit_rows, matcher)
+        except (TypeError, ValueError):
+            trace_bad.append(f"{row['target']} (unreadable audit metrics)")
+            continue
+        if expected.get("error"):
+            trace_bad.append(f"{row['target']} ({expected['error']})")
+            continue
+        if (row["url_count"] != str(expected["url_count"])
+                or row["sampled_count"] != str(expected["sampled_count"])
+                or row["score"] != str(expected["score"])):
+            trace_bad.append(f"{row['target']} (metrics mismatch)")
+
+    orphan_add_evidence = [
+        row["url"] for row in audit_rows
+        if row["status"] == "ADD"
+        and matcher.normalize(row["recommended_target"]) not in recommendation_targets
+    ]
+    if orphan_add_evidence:
+        trace_bad.append(f"{len(orphan_add_evidence)} orphan ADD audit row(s)")
+    checks.check("every task3 recommendation is tied to matching ADD audit evidence and metrics",
+                 not trace_bad, f"{len(trace_bad)} bad")
+
+    # Site/section additions must show multiple distinct certain pages and meet
+    # the configured traffic, relevance and uncertainty gates.
+    support_bad = []
+    task3_config = config.get("task3") or {}
+    for row in rec_rows:
+        if row["level"] not in ("site", "section"):
+            continue
+        block = task3_config.get(row["level"]) or {}
+        prefix = row["level"]
+        evidence = [audit for audit in audit_rows
+                    if audit["status"] == "ADD"
+                    and matcher.normalize(audit["recommended_target"])
+                    == matcher.normalize(row["target"])
+                    and audit["recommended_level"] == row["level"]]
+        if not evidence:
+            support_bad.append(f"{row['target']} (no audit evidence)")
+            continue
+        sample = evidence[0]
+        distinct = int(sample.get(f"{prefix}_certain_relevant_distinct_urls", "0"))
+        traffic = int(sample.get(f"{prefix}_certain_relevant_sampled_count", "0"))
+        share = float(sample.get(f"{prefix}_certain_relevant_traffic_share", "") or 0)
+        uncertain = float(sample.get(f"{prefix}_uncertain_traffic_share", "") or 0)
+        reasons = []
+        if distinct < max(2, block.get("min_relevant_urls", 2)):
+            reasons.append("distinct certain pages")
+        if traffic < block.get("min_relevant_sampled_count", 0):
+            reasons.append("certain relevant traffic")
+        if share < block.get("min_relevant_traffic_share", 0):
+            reasons.append("certain relevant traffic share")
+        if uncertain > block.get("max_uncertain_traffic_share", 1):
+            reasons.append("uncertain traffic share")
+        if reasons:
+            support_bad.append(f"{row['target']} ({','.join(reasons)})")
+    checks.check("every site or section addition satisfies the Task 3 support gates",
+                 not support_bad, f"{len(support_bad)} bad")
+
+    conflict_adds = [row["url"] for row in audit_rows
+                     if row["status"] == "ADD"
+                     and (row.get("review_required", "").lower() == "true"
+                          or row.get("uncertain", "").lower() == "true")]
+    checks.check("uncertain or conflicting pages never support an ADD",
+                 not conflict_adds, f"{len(conflict_adds)} bad")
 
     review_rows, review_header = read_csv(os.path.join(output_dir, "task3_review_queue.csv"))
+    checks.check("task3_review_queue.csv header is exact",
+                 review_header == TASK3_REVIEW_COLUMNS, str(review_header))
+    if review_header != TASK3_REVIEW_COLUMNS:
+        return audit_rows, rec_rows, review_rows
     review_targets = {row["url"] for row in audit_rows if row["status"] == "REVIEW"}
     checks.check("the task3 review queue holds exactly the REVIEW rows",
                  {row["url"] for row in review_rows} == review_targets,
@@ -288,6 +476,8 @@ def validate_final_recommendations(checks, output_dir, target_list, matcher):
     rows, header = read_csv(os.path.join(output_dir, "recommendations.csv"))
     checks.check("recommendations.csv header is exact", header == RECOMMENDATION_HEADER,
                  str(header))
+    if header != RECOMMENDATION_HEADER:
+        return rows
     checks.check("recommendations.csv only has add/remove rows",
                  all(row["action"] in VALID_ACTIONS for row in rows), f"{len(rows)} rows")
     checks.check("recommendations.csv levels are valid",
@@ -298,39 +488,94 @@ def validate_final_recommendations(checks, output_dir, target_list, matcher):
     checks.check("recommendations.csv every row has a reason",
                  all(row["reason"].strip() for row in rows))
     targets = [row["target"] for row in rows]
+    normalized_targets = [matcher.normalize(target) for target in targets]
     checks.check("recommendations.csv has no duplicate target",
-                 len(targets) == len(set(targets)), f"{len(targets)} rows")
+                 len(normalized_targets) == len(set(normalized_targets)),
+                 f"{len(targets)} rows")
     unknown = [row["target"] for row in rows
                if row["action"] == "remove" and row["target"] not in target_list]
     checks.check("every remove target is on the target list", not unknown,
                  f"{len(unknown)} unknown")
+    normalized_target_list = {matcher.normalize(target) for target in target_list}
     existing = [row["target"] for row in rows
-                if row["action"] == "add" and row["target"] in target_list]
+                if row["action"] == "add"
+                and matcher.normalize(row["target"]) in normalized_target_list]
     checks.check("no add target is already on the target list", not existing,
                  f"{len(existing)} existing")
 
-    # the final file must be exactly the union of the two audit files
-    task2_rows, _ = read_csv(os.path.join(output_dir, "task2_recommendations.csv"))
-    task3_rows, _ = read_csv(os.path.join(output_dir, "task3_recommendations.csv"))
-    task2_removes = {row["target"] for row in task2_rows if row["action"] == "remove"}
-    task3_adds = {row["target"] for row in task3_rows if row["action"] == "add"}
-    final_removes = {row["target"] for row in rows if row["action"] == "remove"}
-    final_adds = {row["target"] for row in rows if row["action"] == "add"}
-    checks.check("the remove rows are exactly the Task 2 removals",
-                 final_removes == task2_removes,
-                 f"{len(final_removes)} vs {len(task2_removes)}")
-    checks.check("the add rows are exactly the Task 3 additions",
-                 final_adds == task3_adds,
-                 f"{len(final_adds)} vs {len(task3_adds)}")
+    # The final file must be exactly the union of the two source files. Task 2
+    # can contribute both a narrowing parent removal and its child addition.
+    task2_rows, task2_header = read_csv(
+        os.path.join(output_dir, "task2_recommendations.csv"))
+    task3_rows, task3_header = read_csv(
+        os.path.join(output_dir, "task3_recommendations.csv"))
+    checks.check("task2_recommendations.csv header is exact for final validation",
+                 task2_header == RECOMMENDATION_HEADER, str(task2_header))
+    checks.check("task3_recommendations.csv header is exact for final validation",
+                 task3_header == RECOMMENDATION_HEADER, str(task3_header))
+    if (task2_header != RECOMMENDATION_HEADER
+            or task3_header != RECOMMENDATION_HEADER):
+        return rows
+    expected_rows = task2_rows + task3_rows
+    expected_by_target = {row["target"]: row for row in expected_rows}
+    final_by_target = {row["target"]: row for row in rows}
+    checks.check("the final rows are exactly the Task 2 and Task 3 recommendation rows",
+                 set(final_by_target) == set(expected_by_target),
+                 f"{len(final_by_target)} vs {len(expected_by_target)}")
+    value_mismatch = []
+    for target, expected in expected_by_target.items():
+        actual = final_by_target.get(target)
+        if actual is None:
+            continue
+        for column in RECOMMENDATION_HEADER:
+            if actual.get(column, "") != expected.get(column, ""):
+                value_mismatch.append(f"{target}:{column}")
+    checks.check("the final rows preserve every source value exactly",
+                 not value_mismatch, f"{len(value_mismatch)} mismatched")
+
+    task2_audit, task2_audit_header = read_csv(
+        os.path.join(output_dir, "task2_target_audit.csv"))
+    checks.check("task2_target_audit.csv header is exact for final validation",
+                 task2_audit_header == TASK2_AUDIT_COLUMNS,
+                 str(task2_audit_header))
+    if task2_audit_header != TASK2_AUDIT_COLUMNS:
+        return rows
+    narrow_bad = []
+    final_remove_targets = [row["target"] for row in rows if row["action"] == "remove"]
+    final_add_targets = [row["target"] for row in rows if row["action"] == "add"]
+    for audit in task2_audit:
+        if audit["decision"] != "NARROW":
+            continue
+        parent = audit["target"]
+        if final_remove_targets.count(parent) != 1:
+            narrow_bad.append(f"{parent} (parent removal)")
+        children = [child.strip() for child in
+                    (audit.get("supported_children") or "").split(";") if child.strip()]
+        if not children:
+            narrow_bad.append(f"{parent} (no children)")
+        for child in children:
+            if final_add_targets.count(child) != 1:
+                narrow_bad.append(f"{parent} -> {child}")
+    checks.check("every final NARROW keeps its parent removal and all child additions",
+                 not narrow_bad, f"{len(narrow_bad)} bad")
+
+    missing_approval = [row["target"] for row in rows
+                         if row["action"] == "remove"
+                         and "human approval" not in row["reason"].lower()]
+    checks.check("every final removal states that human approval is required",
+                 not missing_approval, f"{len(missing_approval)} missing")
 
     # Task 1's own file is preserved and still uses its own actions
     task1_path = os.path.join(output_dir, "task1_recommendations.csv")
     if os.path.exists(task1_path):
         task1_rows, task1_header = read_csv(task1_path)
-        checks.check("task1_recommendations.csv keeps Task 1's own action names",
-                     all(row["action"] in ("ADD", "EXPAND", "REMOVE", "REVIEW")
-                         for row in task1_rows),
-                     f"{len(task1_rows)} rows")
+        checks.check("task1_recommendations.csv header is exact",
+                     task1_header == RECOMMENDATION_HEADER, str(task1_header))
+        if task1_header == RECOMMENDATION_HEADER:
+            checks.check("task1_recommendations.csv keeps Task 1's own action names",
+                         all(row["action"] in ("ADD", "EXPAND", "REMOVE", "REVIEW")
+                             for row in task1_rows),
+                         f"{len(task1_rows)} rows")
     return rows
 
 
@@ -347,13 +592,22 @@ def main():
         path = os.path.join(args.output_dir, name)
         checks.check(f"{name} exists", os.path.exists(path),
                      f"{os.path.getsize(path)} bytes" if os.path.exists(path) else "missing")
+    if checks.failed:
+        print()
+        print(f"RESULT: FAIL - {len(checks.failed)} check(s) failed:")
+        for name in checks.failed:
+            print(f"  - {name}")
+        return 1
 
-    config = yaml.safe_load(open(args.config, encoding="utf-8"))
+    config = load_config(args.config)
     target_list = [row["target"].strip() for row in
                    csv.DictReader(open(os.path.join(args.data_dir, "target_list.csv"),
                                        encoding="utf-8"))]
     matcher = TargetMatcher(os.path.join(args.data_dir, "target_list.csv"),
                             lowercase_path=(config.get("matcher") or {}).get("lowercase_path", False))
+
+    print("== stage freshness ==")
+    validate_stage_freshness(checks, args.data_dir, args.output_dir, config)
 
     print("== task 1 outputs ==")
     validate_task1_outputs(checks, args.data_dir, args.output_dir, target_list, matcher)
@@ -362,7 +616,7 @@ def main():
     validate_task2_outputs(checks, args.data_dir, args.output_dir, target_list, config)
 
     print("== task 3 outputs ==")
-    validate_task3_outputs(checks, args.data_dir, args.output_dir, target_list, matcher)
+    validate_task3_outputs(checks, args.data_dir, args.output_dir, target_list, matcher, config)
 
     print("== final recommendations ==")
     validate_final_recommendations(checks, args.output_dir, target_list, matcher)

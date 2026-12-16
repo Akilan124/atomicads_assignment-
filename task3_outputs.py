@@ -15,7 +15,8 @@ import os
 from typing import Dict, List, Optional
 
 from task2_rules import round_half_up
-from task3_rules import STATUS_ADD, STATUS_REJECT, STATUS_REVIEW, host_of, pct, section_of
+from task3_rules import (STATUS_ADD, STATUS_REJECT, STATUS_REVIEW, host_of,
+                        merge_normalized_records, pct, section_of)
 
 # --------------------------------------------------------------------------------------
 # The output contracts
@@ -27,15 +28,19 @@ VALID_STATUSES = ("ADD", "REVIEW", "REJECT", "COVERED")
 
 CANDIDATE_COLUMNS = [
     "url", "score", "scored_from", "band", "sampled_count", "host", "section",
-    "uncertain", "crawl_status", "is_opaque",
+    "uncertain", "review_required", "crawl_status", "is_opaque",
     "site_url_count", "site_relevant_urls", "site_relevant_traffic_share",
+    "site_certain_relevant_distinct_urls", "site_certain_relevant_sampled_count",
+    "site_certain_relevant_traffic_share", "site_uncertain_traffic_share",
     "section_url_count", "section_relevant_urls", "section_relevant_traffic_share",
+    "section_certain_relevant_distinct_urls", "section_certain_relevant_sampled_count",
+    "section_certain_relevant_traffic_share", "section_uncertain_traffic_share",
     "status", "recommended_target", "recommended_level", "captured_by", "reason",
 ]
 
 REVIEW_COLUMNS = [
     "url", "score", "sampled_count", "band", "host", "section", "crawl_status", "is_opaque",
-    "reason_for_review", "missing_evidence", "what_to_check",
+    "review_required", "reason_for_review", "missing_evidence", "what_to_check",
 ]
 
 
@@ -70,7 +75,7 @@ def build_recommendation_rows(candidates: List[Dict]) -> List[Dict]:
             "target": candidate["target"],
             "action": "add",
             "level": candidate["level"],
-            "score": _fmt_score(metrics["weighted_score"]),
+            "score": _fmt_score(candidate.get("score", metrics["weighted_score"])),
             "url_count": metrics["url_count"],
             "sampled_count": metrics["sampled_count"],
             "reason": candidate["reason"],
@@ -85,7 +90,7 @@ def build_candidate_rows(records: List[Dict], candidates: List[Dict], review: Li
     supporting = {}
     captured = {}
     for candidate in candidates:
-        for url in candidate["supporting_urls"]:
+        for url in candidate.get("supporting_variants", candidate["supporting_urls"]):
             supporting[url] = candidate
         if candidate["level"] != "page":
             for url in candidate["urls"]:
@@ -93,10 +98,15 @@ def build_candidate_rows(records: List[Dict], candidates: List[Dict], review: Li
                     captured[url] = candidate["target"]
 
     review_by_url = {row["url"]: row for row in review}
+    logical_by_normalized = {
+        record["normalized_url"]: record
+        for record in merge_normalized_records(records, matcher)
+    }
 
     rows = []
     for record in records:
         url = record["url"]
+        logical = logical_by_normalized[matcher.normalize(url)]
         site = context[url]["site"]
         section = context[url]["section"]
         candidate = supporting.get(url)
@@ -132,15 +142,29 @@ def build_candidate_rows(records: List[Dict], candidates: List[Dict], review: Li
             "sampled_count": record["sampled_count"],
             "host": host_of(url, matcher),
             "section": section_of(url, matcher),
-            "uncertain": record["uncertain"],
+            "uncertain": logical.get("uncertain", record["uncertain"]),
+            "review_required": logical.get("review_required",
+                                            record.get("review_required", False)),
             "crawl_status": record["crawl_status"] or "",
             "is_opaque": record["is_opaque"],
             "site_url_count": site["url_count"],
             "site_relevant_urls": site["relevant_count"],
             "site_relevant_traffic_share": _fmt_share(site["relevant_traffic_share"]),
+            "site_certain_relevant_distinct_urls": site["certain_relevant_distinct_count"],
+            "site_certain_relevant_sampled_count": site["certain_relevant_sampled_count"],
+            "site_certain_relevant_traffic_share": _fmt_share(
+                site["certain_relevant_traffic_share"]),
+            "site_uncertain_traffic_share": _fmt_share(site["uncertain_traffic_share"]),
             "section_url_count": section["url_count"],
             "section_relevant_urls": section["relevant_count"],
             "section_relevant_traffic_share": _fmt_share(section["relevant_traffic_share"]),
+            "section_certain_relevant_distinct_urls": section[
+                "certain_relevant_distinct_count"],
+            "section_certain_relevant_sampled_count": section[
+                "certain_relevant_sampled_count"],
+            "section_certain_relevant_traffic_share": _fmt_share(
+                section["certain_relevant_traffic_share"]),
+            "section_uncertain_traffic_share": _fmt_share(section["uncertain_traffic_share"]),
             "status": status,
             "recommended_target": recommended_target,
             "recommended_level": recommended_level,
@@ -229,6 +253,151 @@ def _read_csv(path: str):
     return rows, header
 
 
+def _recommendation_group_key(url: str, level: str, matcher) -> str:
+    """The logical page/site/section key used to recompute recommendation metrics."""
+    normalized = matcher.normalize(url)
+    host, separator, path = normalized.partition("/")
+    if level == "site" or not separator or not path:
+        return host
+    return f"{host}/{path.split('/')[0]}"
+
+
+def _audit_boolean(value) -> Optional[bool]:
+    """Parse an audit boolean. Empty means false; unknown text is invalid."""
+    if isinstance(value, bool):
+        return value
+    normalized = str(value or "").strip().lower()
+    if normalized == "":
+        return False
+    if normalized in ("true", "1", "yes"):
+        return True
+    if normalized in ("false", "0", "no"):
+        return False
+    return None
+
+
+def validate_alias_status_consistency(audit_rows: List[Dict], matcher) -> List[str]:
+    """Require one decision and one merged evidence state per normalized URL.
+
+    Different spellings of one page must not be able to show ADD in one audit
+    row and REVIEW in another. Uncertainty and conflict flags are merged before
+    decisions, so every alias must expose that same merged state too.
+    """
+    errors: List[str] = []
+    groups: Dict[str, List[Dict]] = {}
+    for row in audit_rows:
+        url = (row.get("url") or "").strip()
+        if not url:
+            errors.append("task3_candidate_audit.csv: alias row has an empty URL")
+            continue
+        groups.setdefault(matcher.normalize(url), []).append(row)
+
+    for normalized, rows in groups.items():
+        statuses = {row.get("status") or "" for row in rows}
+        if len(statuses) > 1:
+            errors.append(
+                "task3_candidate_audit.csv: normalized URL aliases have different "
+                f"statuses ({', '.join(sorted(statuses))}): {normalized}")
+        if statuses == {STATUS_ADD}:
+            candidate_keys = {
+                (matcher.normalize((row.get("recommended_target") or "").strip()),
+                 (row.get("recommended_level") or "").strip())
+                for row in rows
+                if (row.get("recommended_target") or "").strip()
+            }
+            if len(candidate_keys) > 1:
+                errors.append(
+                    "task3_candidate_audit.csv: normalized URL aliases support different "
+                    f"candidates: {normalized}")
+        uncertain_values = []
+        conflict_values = []
+        for row in rows:
+            uncertain = _audit_boolean(row.get("uncertain"))
+            conflict = _audit_boolean(row.get("review_required"))
+            if uncertain is None:
+                errors.append(
+                    f"task3_candidate_audit.csv: invalid uncertain value for {row.get('url')!r}")
+            else:
+                uncertain_values.append(uncertain)
+            if conflict is None:
+                errors.append(
+                    "task3_candidate_audit.csv: invalid review_required value for "
+                    f"{row.get('url')!r}")
+            else:
+                conflict_values.append(conflict)
+        if uncertain_values and len(set(uncertain_values)) > 1:
+            errors.append(
+                "task3_candidate_audit.csv: normalized URL aliases have different "
+                f"merged uncertainty states: {normalized}")
+        if conflict_values and len(set(conflict_values)) > 1:
+            errors.append(
+                "task3_candidate_audit.csv: normalized URL aliases have different "
+                f"merged conflict states: {normalized}")
+    return errors
+
+
+def expected_recommendation_metrics(row: Dict, audit_rows: List[Dict],
+                                     matcher) -> Dict:
+    """Recompute one recommendation's metrics from its audit evidence.
+
+    Raw alias rows are folded into one logical page before metrics are
+    calculated. Their traffic is summed exactly once and their scores are
+    weighted by their own traffic. A page recommendation still counts as one
+    distinct URL.
+    """
+    if row["level"] == "page":
+        target = matcher.normalize(row["target"])
+        aliases = [audit for audit in audit_rows
+                   if matcher.normalize(audit["url"]) == target]
+        if not aliases:
+            return {"error": "no exact page audit evidence"}
+        traffic = sum(int(audit["sampled_count"]) for audit in aliases)
+        weighted = sum(int(audit["score"]) * int(audit["sampled_count"])
+                       for audit in aliases)
+        if traffic:
+            score = round_half_up(weighted / traffic)
+        else:
+            score = round_half_up(sum(int(audit["score"]) for audit in aliases)
+                                  / len(aliases))
+        return {
+            "score": score,
+            "url_count": 1,
+            "sampled_count": traffic,
+        }
+
+    group_key = _recommendation_group_key(row["target"], row["level"], matcher)
+    pages = {}
+    for audit in audit_rows:
+        if _recommendation_group_key(audit["url"], row["level"], matcher) != group_key:
+            continue
+        normalized = matcher.normalize(audit["url"])
+        pages.setdefault(normalized, []).append(audit)
+    if not pages:
+        return {"error": "no audit population"}
+
+    logical_rows = []
+    for normalized in sorted(pages):
+        aliases = pages[normalized]
+        traffic = sum(int(audit["sampled_count"]) for audit in aliases)
+        weighted = sum(int(audit["score"]) * int(audit["sampled_count"])
+                       for audit in aliases)
+        score = (weighted / traffic if traffic else
+                 sum(int(audit["score"]) for audit in aliases) / len(aliases))
+        logical_rows.append({
+            "score": score,
+            "sampled_count": traffic,
+        })
+
+    traffic = sum(logical["sampled_count"] for logical in logical_rows)
+    weighted = sum(logical["score"] * logical["sampled_count"]
+                   for logical in logical_rows)
+    return {
+        "score": round_half_up(weighted / traffic) if traffic else 0,
+        "url_count": len(logical_rows),
+        "sampled_count": traffic,
+    }
+
+
 def validate_task3_outputs(output_dir: str, targets: List[str], miss_urls: Dict[str, int],
                            matcher, check_report: bool = True) -> Dict:
     """
@@ -258,12 +427,14 @@ def validate_task3_outputs(output_dir: str, targets: List[str], miss_urls: Dict[
     rows, header = _read_csv(recommendations_path)
     if header != RECOMMENDATION_COLUMNS:
         errors.append(f"task3_recommendations.csv: wrong header {header}")
+        return {"valid": False, "errors": errors, "warnings": []}
     seen = set()
     for row in rows:
         target = row["target"]
-        if target in seen:
+        normalized = matcher.normalize(target)
+        if normalized in seen:
             errors.append(f"task3_recommendations.csv: duplicate target {target!r}")
-        seen.add(target)
+        seen.add(normalized)
         if row["action"] != "add":
             errors.append(f"task3_recommendations.csv: action must be 'add', "
                           f"got {row['action']!r}")
@@ -287,6 +458,7 @@ def validate_task3_outputs(output_dir: str, targets: List[str], miss_urls: Dict[
     audit_rows, audit_header = _read_csv(audit_path)
     if audit_header != CANDIDATE_COLUMNS:
         errors.append(f"task3_candidate_audit.csv: wrong header {audit_header}")
+        return {"valid": False, "errors": errors, "warnings": []}
     audited = [row["url"] for row in audit_rows]
     if len(audited) != len(set(audited)):
         errors.append("task3_candidate_audit.csv: duplicate URL rows")
@@ -296,10 +468,60 @@ def validate_task3_outputs(output_dir: str, targets: List[str], miss_urls: Dict[
     for row in audit_rows:
         if row["status"] not in VALID_STATUSES:
             errors.append(f"task3_candidate_audit.csv: invalid status {row['status']!r}")
+    errors.extend(validate_alias_status_consistency(audit_rows, matcher))
+
+    # Every recommendation must have ADD audit evidence, and every ADD audit
+    # row must point to a published recommendation.
+    recommendation_keys = {
+        (matcher.normalize(row["target"]), row["level"]) for row in rows
+    }
+    for row in rows:
+        key = (matcher.normalize(row["target"]), row["level"])
+        evidence = [audit for audit in audit_rows
+                    if audit["status"] == STATUS_ADD
+                    and matcher.normalize(audit["recommended_target"]) == key[0]
+                    and audit["recommended_level"] == key[1]]
+        if not evidence:
+            errors.append(
+                f"task3_recommendations.csv: {row['target']!r} has no matching ADD "
+                "audit evidence")
+            continue
+        try:
+            expected = expected_recommendation_metrics(row, audit_rows, matcher)
+        except (TypeError, ValueError):
+            errors.append(
+                f"task3_recommendations.csv: {row['target']!r} has unreadable audit metrics")
+            continue
+        if expected.get("error"):
+            errors.append(
+                f"task3_recommendations.csv: {row['target']!r} has "
+                f"{expected['error']}")
+            continue
+        try:
+            actual = {
+                "score": int(row["score"]),
+                "url_count": int(row["url_count"]),
+                "sampled_count": int(row["sampled_count"]),
+            }
+        except (TypeError, ValueError):
+            continue
+        if actual != expected:
+            errors.append(
+                f"task3_recommendations.csv: {row['target']!r} metrics do not match "
+                f"its audit evidence ({actual} vs {expected})")
+    for audit in audit_rows:
+        if audit["status"] != STATUS_ADD:
+            continue
+        key = (matcher.normalize(audit["recommended_target"]), audit["recommended_level"])
+        if key not in recommendation_keys:
+            errors.append(
+                f"task3_candidate_audit.csv: ADD evidence for {audit['url']!r} has no "
+                "matching recommendation row")
 
     review_rows, review_header = _read_csv(review_path)
     if review_header != REVIEW_COLUMNS:
         errors.append(f"task3_review_queue.csv: wrong header {review_header}")
+        return {"valid": False, "errors": errors, "warnings": []}
     review_urls = {row["url"] for row in review_rows}
     expected = {row["url"] for row in audit_rows if row["status"] == STATUS_REVIEW}
     if review_urls != expected:
@@ -401,20 +623,26 @@ def write_task3_report(records: List[Dict], candidates: List[Dict], review: List
     add(f"- page: {levels['page']}")
     add("")
     if levels["site"] == 0 and levels["section"] == 0:
-        add("No site and no section was proposed. A site or a section is only added when its "
-            "pages are mostly relevant, and in this miss log every relevant page sits on a "
-            "domain or in a section with a single observed page. One page is never enough to "
-            "promote a whole domain, so the safe recommendation is the page itself. A buyer "
-            "who sees more traffic from the same domain in the next run can promote the "
-            "page to a section then.")
+        add("No site and no section was proposed. A site or section needs at least two "
+            "certain relevant supporting pages and enough relevant traffic; uncertain or "
+            "conflicting pages do not count as support. Where that evidence is missing, "
+            "the safe recommendation is the page itself. A buyer who sees more certain "
+            "traffic from the same domain in the next run can promote it later.")
     add("")
 
     add("## Review queue")
     add("")
     add(f"Pages a human has to look at: {len(review)}.")
     reasons = {}
+    review_band = (f"{task3_config['review_score_min']}-"
+                   f"{task3_config['relevant_score_min'] - 1}")
     for row in review:
-        kind = "review band (40-69)" if row["band"] == "review" else "no usable evidence"
+        if "conflicting lexical and semantic" in row["reason_for_review"]:
+            kind = "conflicting evidence"
+        elif row["band"] == "review":
+            kind = f"review band ({review_band})"
+        else:
+            kind = "no usable evidence"
         reasons[kind] = reasons.get(kind, 0) + 1
     for kind, count in sorted(reasons.items()):
         add(f"- {kind}: {count}")
@@ -436,8 +664,8 @@ def write_task3_report(records: List[Dict], candidates: List[Dict], review: List
     add("")
     add("The score bands come from the `scoring:` block of `config/campaign.yaml` "
         "(the same bands Task 1 and Task 2 use). The rest comes from the `task3:` block. They "
-        "are **unvalidated placeholders**: they were scaled to the size of the supplied logs, "
-        "not fitted to labels. No labelled data exists, so no accuracy is claimed.")
+        "are **unvalidated placeholders**, chosen as conservative evidence floors but not "
+        "fitted to labels. No labelled data exists, so no accuracy is claimed.")
     add("")
     threshold_rows = [("scoring.relevant_min", task3_config["relevant_score_min"]),
                       ("scoring.review_min", task3_config["review_score_min"])]
@@ -468,14 +696,18 @@ def write_task3_report(records: List[Dict], candidates: List[Dict], review: List
 ASSUMPTIONS = [
     "The logs hold only the **top** pages by volume, so every number here describes a "
     "biased sample of the inventory we are missing.",
-    "A domain or a section is only added when its observed pages are mostly relevant; "
-    "one relevant page is never enough to promote a whole domain.",
+    "A domain or a section is only added when at least two observed pages are certainly "
+    "relevant and mostly relevant traffic; one relevant page is never enough to promote "
+    "a whole domain.",
+    "Task 1's final score is reused directly. A semantically relevant page is not rejected "
+    "for lacking a separate lexicon term, while uncertain or conflicting pages stay in "
+    "review and never support an addition.",
     "A page-level entry matches that page and almost nothing else, so it is precise but it "
     "does not catch the articles published there tomorrow.",
     "A crawl failure is uncertainty, never proof of irrelevance: those pages go to the "
     "review queue instead of being rejected.",
     "The traffic-weighted score of an entry describes the pages it would match, including "
     "the irrelevant ones - that is the relevance of the entry as a whole.",
-    "URLs that look relevant on keywords but are not (for example a page about earnest "
-    "money that scores below the review band) stay out of the recommendations.",
+    "A URL that looks relevant on a keyword but scores below the review band stays out "
+    "of the recommendations; keyword shape is not ground truth.",
 ]

@@ -1,211 +1,152 @@
-# AtomicAds contextual targeting - relevance scoring and target-list feedback loop
+# AtomicAds contextual targeting feedback loop
 
-A URL-first relevance scorer for a US-homebuilder campaign, plus the feedback
-loop that turns the bid logs into target-list changes:
+URL-first relevance scorer plus conservative target-list audit and miss-mining loop for a US homebuilder campaign.
 
-| Task | What it does | Where |
+| Task | Deliverable | Code |
 |---|---|---|
-| **1** | score every page 0-100 from its URL, crawling only the uncertain ones | `url_features.py`, `scorer.py`, `crawler.py`, `main.py` |
-| **2** | audit the matches: which target-list entries bring irrelevant pages | `task2_match_audit.py`, `task2_rules.py`, `task2_outputs.py` |
-| **3** | mine the misses: which sites, sections or pages we are missing | `task3_match_mining.py`, `task3_rules.py`, `task3_outputs.py` |
-| **4** | design of the production loop, safeguards and cost at scale | `production_loop.md` |
+| 1 | Score every logged URL; crawl only opaque or uncertain pages | `url_features.py`, `scorer.py`, `crawler.py`, `main.py` |
+| 2 | Audit matched traffic; propose removals or narrowings only from strong evidence | `task2_match_audit.py`, `task2_rules.py`, `task2_outputs.py` |
+| 3 | Mine missed traffic; propose additions at the broadest supported level | `task3_match_mining.py`, `task3_rules.py`, `task3_outputs.py` |
+| 4 | Production loop, safeguards, monitoring, cost, and latency | `production_loop.md` |
 
-The write-up (2 pages) is in [`writeup.md`](writeup.md).
+Required two-page write-up: [`writeup.md`](writeup.md).
 
 ## Install and run
 
 ```bash
 pip install -r requirements.txt
-# put target_list.csv, match_log.csv, miss_log.csv in data/
-python main.py --all --data-dir data --output-dir outputs
+python main.py --data-dir data --output-dir outputs
 ```
 
-`--all` runs the whole chain: Task 1 -> Task 2 -> Task 3 -> the final
-`recommendations.csv`. The first run downloads the embedding model
-(`sentence-transformers/all-MiniLM-L6-v2`). Crawling makes live requests
-(1 request/second/domain, robots.txt respected) and caches every response,
-including failures, in `cache/`.
+Default command runs the complete chain: Task 1 -> Task 2 -> Task 3 -> final `recommendations.csv`. `--all` is an explicit alias for the same complete behavior.
 
-### The individual steps
+First run downloads `sentence-transformers/all-MiniLM-L6-v2`. Crawling respects each origin's robots.txt, sends a descriptive user agent, and limits each domain to one request/second including redirect hops and robots requests. Robots files publish atomically and expire after 24 hours. Responses are cached under `cache/`.
+
+### Individual stages
 
 ```bash
-python main.py --data-dir data --output-dir outputs                  # Task 1 only
-python main.py --task2-only  --data-dir data --output-dir outputs    # Task 2 only
-python main.py --task3-only  --data-dir data --output-dir outputs    # Task 3 only
-python main.py --finalize-only --data-dir data --output-dir outputs  # final recommendations.csv
-python main.py --profile-only --data-dir data --output-dir outputs   # Step 0 profile only
+python main.py --task2-only     --data-dir data --output-dir outputs
+python main.py --task3-only     --data-dir data --output-dir outputs
+python main.py --finalize-only  --data-dir data --output-dir outputs
+python main.py --profile-only   --data-dir data --output-dir outputs
 ```
 
-`--task2-only`, `--task3-only` and `--finalize-only` reuse the Task 1 output
-files that are already on disk: they never score a URL, never load the
-embedding model and never crawl. `--task2-only` refuses to run if the Task 1
-outputs do not validate.
+Stage-only commands reuse validated Task 1 outputs; they never score, embed, or crawl. A failed refresh removes stale final output. A full run also removes stale Task 2/Task 3 artifacts before it starts.
 
-### Validate the submission
+### Validate and test
 
 ```bash
 python scripts/validate_submission.py --data-dir data --output-dir outputs
+python -m pytest tests/ -q --tb=short
+python scripts/benchmark_performance.py --data-dir data --output-dir outputs
 ```
 
-Re-reads the inputs and the outputs and checks that they agree: every input URL
-accounted for exactly once, exact headers, valid actions and levels, no
-duplicate targets, the final file equal to Task 2 removals + Task 3 additions.
-Prints PASS/FAIL per check and exits non-zero on failure.
-
-### Tests
-
-```bash
-python -m pytest tests/ -q
-```
+Submission validator re-reads inputs and outputs, checks exact schemas and evidence tracing, verifies the Task 1 → Task 2/Task 3 → final provenance chain, and exits nonzero on failure. Benchmark compares bounded-cache and uncached matcher paths plus indexed and unindexed Task 2 aggregation; indexed timing includes index construction.
 
 ## Project structure
 
-```
-task1_relevance/
-├── main.py                  # entry point: steps 0-11, CLI flags, stage timings
-├── config/campaign.yaml     # every tunable value: phrases, prototypes, weights,
-│                            #   caps, bands, crawl budget, task2: and task3: thresholds
-├── matcher.py               # target-list matching (normalized prefix lookup, longest wins)
-├── url_features.py          # URL parsing, tokenization, opaque flag, embedding template
-├── scorer.py                # lexicon + embedding margin + fusion/caps/overrides/conflicts
-├── crawler.py               # candidate groups, budgets, robots/rate limit/cache, extraction
-├── outputs.py               # reasons, CSV/audit writers, output validation
-├── evaluation.py            # distributions, agreement checks, review-sample export
-├── recommendation_data.py   # Step 8, part 1: what we know about each URL
-├── recommendation_rules.py  # Step 8, part 2: the four rules (ADD / EXPAND / REMOVE / REVIEW)
-├── recommendations.py       # Step 8, part 3: the engine that runs the rules
-├── recommendation_outputs.py# Step 8, part 4: writing and validating the output files
-├── task2_match_audit.py     # Task 2: loading, validation, orchestration
-├── task2_rules.py           # Task 2: aggregation, decision rules, child discovery
-├── task2_outputs.py         # Task 2: the four output files and their schema checks
-├── task3_match_mining.py    # Task 3: loading, validation, orchestration
-├── task3_rules.py           # Task 3: grouping, evidence thresholds, candidates, review queue
-├── task3_outputs.py         # Task 3: the four output files and their schema checks
-├── final_integration.py     # the combined recommendations.csv
-├── scripts/
-│   └── validate_submission.py  # the submission gate (PASS/FAIL per check)
-├── tests/                   # unit, regression and offline end-to-end tests
-├── production_loop.md       # Task 4: the loop, safeguards, measurement, cost at scale
-├── writeup.md               # the 2-page write-up
-├── execution_log.md         # what was run, measured and fixed, phase by phase
-├── execution_status.json    # the same, machine-readable
-├── cache/                   # robots.txt and HTTP responses (created at run time)
-├── data/                    # target_list.csv, match_log.csv, miss_log.csv (inputs)
-├── outputs/                 # generated files (the deliverables)
-├── requirements.txt
-└── README.md
+```text
+main.py                  complete pipeline and CLI
+config_loader.py         YAML loading with nested `extends` support
+input_validation.py      source-file validation; never rewrites inputs
+config/
+  campaign.yaml          production configuration
+  campaign.sample.yaml   small-sample/test overlay
+matcher.py               normalized prefix matching and bounded cache
+url_features.py          URL parsing and tokenization
+scorer.py                lexicon, embeddings, configurable fusion, caps
+crawler.py               candidates, robots, rate limit, cache, extraction
+outputs.py               Task 1 CSV/audit writers and checks
+evaluation.py            distributions, sanity comparisons, review sample
+legacy/                  Task 1 diagnostic recommendation engine
+task2_match_audit.py     Task 2 loading and orchestration
+task2_rules.py           Task 2 aggregation and decisions
+task2_outputs.py         Task 2 outputs and schema checks
+task3_match_mining.py    Task 3 loading and orchestration
+task3_rules.py           Task 3 grouping and decisions
+task3_outputs.py         Task 3 outputs and schema checks
+stage_provenance.py      Task 1 through final freshness manifests
+final_integration.py     atomic final recommendations.csv builder
+scripts/
+  validate_submission.py independent submission gate
+  benchmark_performance.py reproducible local benchmark
+tests/                   unit, regression, and offline end-to-end tests
+data/                    supplied target_list.csv, match_log.csv, miss_log.csv
+outputs/                 generated evidence and deliverables
 ```
 
-## Outputs (written to `outputs/`)
+## Outputs
 
-### The assignment deliverables
-
-| File | Content |
-|---|---|
-| `scored_matches.csv` | `url, score, scored_from, reason, matched_target` |
-| `scored_misses.csv` | `url, score, scored_from, reason` |
-| `recommendations.csv` | `target, action, level, score, url_count, sampled_count, reason` - **the final file**: Task 2 removals + Task 3 additions, actions `add`/`remove`, levels `site`/`section`/`page` |
-
-### Task 2 - the match audit
+### Assignment deliverables
 
 | File | Content |
 |---|---|
-| `task2_target_audit.csv` | one row per target: decision (KEEP/NARROW/REMOVE/REVIEW), level, the covered and attributed metrics, the child sections found |
-| `task2_recommendations.csv` | the proposed removals and narrowings, in the assignment schema |
-| `task2_review_queue.csv` | one row per target a human must look at, with what evidence is missing and what to check |
-| `task2_report.md` | the decisions, the thresholds used, the single-URL removals, the crawl limitations |
+| `scored_matches.csv` | `url,score,scored_from,reason,matched_target` for all 61 match URLs |
+| `scored_misses.csv` | `url,score,scored_from,reason` for all 60 miss URLs |
+| `recommendations.csv` | Final `target,action,level,score,url_count,sampled_count,reason`; lowercase `add`/`remove`; Task 2 removals plus Task 3 additions |
 
-### Task 3 - the miss mining
-
-| File | Content |
-|---|---|
-| `task3_candidate_audit.csv` | one row per miss-log URL: score, band, site and section metrics, the decision (ADD/REVIEW/REJECT/COVERED) and the reason |
-| `task3_recommendations.csv` | the proposed additions, in the assignment schema |
-| `task3_review_queue.csv` | one row per URL a human must look at, with what evidence is missing and what to check |
-| `task3_report.md` | the entries to add, the review queue, the thresholds used, the assumptions and the limitations |
-
-### Task 1 - the scoring run
+### Task 2 evidence
 
 | File | Content |
 |---|---|
-| `audit.jsonl` | per-URL audit: lexical/semantic scores, similarities, margin, closest prototypes, matched phrases, caps, `review_required`, URL-only and content scores, `crawl_status` |
-| `crawl_report.json` | per-group candidates, selected, skipped, volume covered; status and failure counts |
-| `evaluation_report.json` | distributions (match vs miss), URL-vs-content agreement, lexicon-vs-embedding disagreements, path-only vs path-plus-domain comparison, examples, runtimes |
-| `review_sample.csv` | seeded, stratified template for **human** labels |
-| `data_profile.md` | Step 0 profile of the real CSVs |
-| `recommendation_report.md` | how each Task 1 recommendation row was derived, the rules used, the ranked list, the limitations |
-| `run_report.json` | measured stage timings, matcher data check, crawl counts, validation results |
-| `task1_recommendations.csv` | Task 1's own recommendation file, preserved verbatim before the final file is written (actions `ADD`/`EXPAND`/`REMOVE`/`REVIEW`, 48 rows) |
+| `task2_target_audit.csv` | One row per target with traffic, URL diversity, relevance, confidence, conflict, narrowing, and retention evidence |
+| `task2_recommendations.csv` | Proposed removals and atomic narrowing parent/child rows |
+| `task2_review_queue.csv` | Targets needing human review, missing evidence, and review instructions |
+| `task2_report.md` | Decisions, thresholds, crawl limits, and limitations |
+| `task2_manifest.json` | Config, Task 1 evidence, and all Task 2 output hashes |
 
-## Configuration
+### Task 3 evidence
 
-All numbers in `config/campaign.yaml` are **initial placeholders, not validated
-values**: weights, caps, bands, margin mapping, crawl budget and split,
-content-length limits, conflict margin. Tune them from the real data and
-human-reviewed examples, and bump `config_version` when you do.
+| File | Content |
+|---|---|
+| `task3_candidate_audit.csv` | Exactly one row per miss URL, including site/section support and decision |
+| `task3_recommendations.csv` | Proposed additions in assignment schema |
+| `task3_review_queue.csv` | Uncertain, conflicting, and borderline misses for review |
+| `task3_report.md` | Additions, review workload, thresholds, and limitations |
+| `task3_manifest.json` | Config, Task 1 evidence, and all Task 3 output hashes |
 
-Three blocks hold thresholds:
+### Task 1 diagnostics
 
-- `scoring:` - the bands (70 / 40) and the fusion and cap values. Shared by
-  Tasks 1, 2 and 3, so there is one place to change a band.
-- `recommendations:` - the Task 1 engine (ADD / EXPAND / REMOVE / REVIEW rules,
-  confidence levels, output limits).
-- `task2:` and `task3:` - the audit and the miss-mining thresholds. The score
-  bands are **not** repeated there: they come from `scoring:`, so Task 3 and
-  Task 1 always agree on what "relevant" means.
+| File | Content |
+|---|---|
+| `audit.jsonl` | Per-URL lexical/semantic evidence, fusion, caps, conflicts, crawl status, and final score |
+| `crawl_report.json` | Candidate selection, status counts, and truthful failure reasons |
+| `evaluation_report.json` | Band distributions, content agreement, signal disagreement, and domain-context comparison |
+| `review_sample.csv` | Seeded human-label template |
+| `data_profile.md` | Input profile |
+| `task1_recommendations.csv` | Legacy Task 1 diagnostics with uppercase actions; separate from final file |
+| `task1_recommendation_report.md` | Task 1 diagnostic derivation and limitations |
+| `task1_manifest.json` | Config, source data, and all Task 1 output hashes |
+| `input_validation.json` | Source validation facts and warnings |
+| `run_report.json` | Measured stage timings, crawl counts, decisions, and validation status |
+| `final_manifest.json` | Final CSV hash plus Task 1/2/3 manifest hashes |
 
-Change a number there and the engine follows - no code edit needed.
+## Scoring method
 
-## Method in brief
+1. **Parse:** preserve domain, section, and slug meaning; remove dates, IDs, hashes, and web extensions.
+2. **Lexicon:** match reviewed phrases longest-first; contextual phrases override isolated terms. Generic `warranty` is not positive; `builder warranty` is.
+3. **Embedding:** compare URL/page text with brief positive and negative prototypes using MiniLM.
+4. **Fusion:** production default is weighted (`0.6` semantic, `0.4` lexical). Noisy-OR and confidence-aware fusion are configurable. Logistic fusion requires explicit reviewed labels with both classes; without labels it falls back to weighted.
+5. **Bands:** 70–100 relevant, 40–69 REVIEW, 0–39 irrelevant. These are placeholders, not fitted thresholds.
+6. **Crawl:** crawl opaque URLs and URL scores 35–65. Robots-policy failures fail closed and are not cached as permanent response failures.
+7. **Task 2:** require breadth, traffic, relevance, confidence, and URL diversity before removal. `review_required` conflicts block removal/narrowing. Source target list is never edited; removals require human approval.
+8. **Task 3:** semantic relevance is sufficient. Site/section promotion requires at least two distinct certain relevant pages. Uncertain or conflicting aliases remain in REVIEW.
+9. **Finalize:** publish Task 2 removals and Task 3 additions together. Narrowing parent removal and every supported child addition must travel as one atomic change.
 
-1. **Parse**: split path on `/ - _ .`, drop IDs, dates, hashes, extensions; flag
-   opaque URLs.
-2. **Lexicon**: phrases are normalized with the same tokenizer as the text (stop
-   words and generic words removed, simple plurals stripped), matched
-   longest-first with overlap suppression, each distinct phrase counted once; a
-   negative phrase wins ties.
-3. **Embedding**: best positive prototype minus best negative prototype, mapped
-   linearly to 0-100.
-4. **Fusion**: `w_sem * semantic + w_lex * lexical`; a strong negative caps the
-   score (never bypassed); a weak negative is bypassed only by a primary-topic
-   override; contradictions set `review_required`; an opaque URL with no lexicon
-   hit is capped at `domain_only_cap`.
-5. **Crawl**: opaque URLs (group A) and URLs scoring 35-65 (group B), separate
-   budgets ranked by `sampled_count`. Skipped URLs keep `scored_from=url`.
-   Lexicon and caps use title/H1/headings only; the embedding also reads the
-   body excerpt.
-6. **Recommend (Task 1)**: group the scored URLs by target-list entry and propose
-   ADD / EXPAND / REMOVE / REVIEW rows, each with its real URLs and traffic.
-7. **Audit (Task 2)**: per target, aggregate the traffic it matches, apply the
-   KEEP / NARROW / REMOVE / REVIEW rules, and write the audit, the
-   recommendations, the review queue and the report.
-8. **Mine (Task 3)**: group the missed URLs by site and section, apply the same
-   kind of evidence rules, and propose the broadest level the evidence supports.
-9. **Combine**: the final `recommendations.csv` is Task 2's removals plus Task 3's
-   additions, with Task 1's own file preserved next to it.
+## Safety properties
 
-## Honesty rules the code keeps
+- Input files are validated and never silently rewritten.
+- One observed URL never justifies removal.
+- Task 2 supported children require at least two distinct normalized URLs, independent of configuration.
+- Uncertain or conflicting traffic is never treated as proven irrelevant.
+- Narrowing must retain relevant and all potentially useful traffic; unresolved outside-child traffic stays within configured uncertainty limit.
+- Normalized duplicate URLs share one Task 3 decision and cannot inflate distinct-page support.
+- Every miss URL receives exactly one Task 3 audit outcome.
+- Task 1's legacy diagnostic engine cannot overwrite final lowercase `recommendations.csv`.
+- Task 1, Task 2, Task 3, and final manifests bind configuration, source data, upstream evidence, and stage outputs.
+- Failed stages remove stale consumable output and return nonzero.
+- No accuracy is claimed because no reviewed labels were supplied.
 
-- traffic is never used as a relevance signal, only as a weight
-- a crawl failure, insufficient content or an opaque URL can never prove
-  irrelevance: uncertain URLs go to the review queue, never to a removal
-- one page never promotes a site or a section
-- an entry that already exists, or is already covered by an existing entry, is
-  never proposed again
-- every row in every output file is backed by real input URLs, and every file
-  is re-read and checked against its schema after it is written
-- a broken run writes nothing and destroys nothing
-- no accuracy is claimed: there are no labels
+## Current sample and limitations
 
-## Known limitations
-
-- Scores are unvalidated until a reviewed label set exists; the review sample is
-  the first step.
-- 36 of 40 crawls failed on the supplied data (the URLs do not resolve from
-  this machine), so the URL-vs-content agreement check is nearly empty.
-- The supplied logs are a curated slice (top pages per host), so the cost
-  estimates in `production_loop.md` are optimistic.
-- Plural stripping is deliberately crude (no other morphology).
-- Opaque URLs skipped by the crawl budget keep an uncertain URL score.
-- US geography cannot be judged from a URL alone.
-- Robots.txt fetch errors are treated as "allowed".
+Supplied data contains **50 targets, 61 match URLs, and 60 miss URLs**, not assignment-scale 1,000/10,000/10,000 files. None of the 31 crawl candidates yielded usable content in the verified run. Target row 41 contains `my movingreviews.com`; validation warns and leaves source unchanged. No labels, reviewer UI, scheduler, distributed queue, response-cache TTL/backoff, or automatic rollback service exists. Production recommendations and thresholds still need human review.

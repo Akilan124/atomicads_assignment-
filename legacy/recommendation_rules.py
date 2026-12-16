@@ -30,7 +30,7 @@ from __future__ import annotations
 from collections import defaultdict
 from typing import Dict, List, Sequence, Tuple
 
-from recommendation_data import (CandidateMetrics, Recommendation, UrlEvidence,
+from .recommendation_data import (CandidateMetrics, Recommendation, UrlEvidence,
                                  calculate_candidate_metrics)
 
 

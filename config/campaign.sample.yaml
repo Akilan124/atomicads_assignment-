@@ -1,0 +1,10 @@
+# Sample/test overlay. Production safety thresholds stay in campaign.yaml.
+# Use only for the small supplied sample or deterministic tests.
+extends: campaign.yaml
+
+task2:
+  min_urls: 1
+  # The URL-count floor may be relaxed for the small sample, but every
+  # decision still keeps an independent two-distinct-URL safety floor in code.
+  min_distinct_urls: 1
+  min_sampled_count: 50
